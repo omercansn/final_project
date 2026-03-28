@@ -12,22 +12,23 @@ public class PddaApiClient : MonoBehaviour
 
     [Header("References")]
     [SerializeField] private SpawnSettingsApplier spawnSettings;
-
-    [Header("Fake Telemetry for Initial Integration")]
-    [SerializeField, Range(0f, 1f)] private float accuracy = 0.65f;
-    [SerializeField] private float damageTaken = 20f;
-    [SerializeField] private float timeToKill = 1.7f;
-    [SerializeField] private float survivalTime = 30f;
+    [SerializeField] private GameplayTelemetryCollector telemetryCollector;
 
     private int windowId = 1;
 
     private void Start()
     {
-        if (spawnSettings == null)
+        if (spawnSettings == null || telemetryCollector == null)
         {
-            Debug.LogError("PddaApiClient: SpawnSettingsApplier reference is missing.");
+            Debug.LogError("PddaApiClient: Missing required references.");
             enabled = false;
             return;
+        }
+
+        // Keep API cadence aligned with telemetry window length.
+        if (telemetryCollector.DecisionWindowSeconds > 0f)
+        {
+            decisionIntervalSeconds = telemetryCollector.DecisionWindowSeconds;
         }
 
         StartCoroutine(DecisionLoop());
@@ -78,16 +79,18 @@ public class PddaApiClient : MonoBehaviour
 
     private DecideRequest BuildRequest()
     {
+        TelemetryWindowSnapshot snapshot = telemetryCollector.ConsumeWindowSnapshot();
+
         return new DecideRequest
         {
             window_id = windowId,
             ts = GetUtcPlusThreeTimestamp(),
             state = new StatePayload
             {
-                accuracy = accuracy,
-                damage_taken = damageTaken,
-                time_to_kill = timeToKill,
-                survival_time = survivalTime
+                accuracy = Round3(snapshot.accuracy),
+                damage_taken = Round3(snapshot.damageTaken),
+                time_to_kill = Round3(snapshot.timeToKill),
+                survival_time = Round3(snapshot.survivalTime)
             },
             current_difficulty = new CurrentDifficultyPayload
             {
@@ -101,6 +104,11 @@ public class PddaApiClient : MonoBehaviour
     {
         DateTime utcPlus3 = DateTime.UtcNow.AddHours(3);
         return utcPlus3.ToString("yyyy-MM-dd HH:mm:ss 'UTC+03'");
+    }
+
+    private static float Round3(float value)
+    {
+        return (float)Math.Round(value, 3);
     }
 
     [Serializable]

@@ -9,21 +9,19 @@ public class CameraStateController : MonoBehaviour
     [SerializeField] private Behaviour deathCamera;
 
     [Header("Flow")]
-    [SerializeField] private bool playIntroOnStart = true;
-    [SerializeField] private float waveIntroDuration = 2.5f;
+    [SerializeField] private float waveIntroDuration = 0f; // 0f to skip entirely
 
     private Coroutine introRoutine;
 
+    private void Awake()
+    {
+        // Ne olursa olsun intro sistemini en başta kapat
+        if (waveIntroCamera != null) waveIntroCamera.enabled = false;
+    }
+
     private void Start()
     {
-        if (playIntroOnStart)
-        {
-            PlayWaveIntro();
-        }
-        else
-        {
-            SetGameplayCamera();
-        }
+        SetGameplayCamera();
     }
 
     public void PlayWaveIntro()
