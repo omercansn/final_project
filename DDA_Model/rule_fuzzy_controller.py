@@ -39,12 +39,15 @@ class RuleFuzzyController:
         if stress > 0.65:
             spawn = current.spawn_interval + self.cfg.max_spawn_delta
             max_enemies = current.max_active_enemies - self.cfg.max_enemy_delta
+            spawns = current.active_spawn_points - 1
         elif stress < 0.35:
             spawn = current.spawn_interval - self.cfg.max_spawn_delta
             max_enemies = current.max_active_enemies + self.cfg.max_enemy_delta
+            spawns = current.active_spawn_points + 1
         else:
             spawn = current.spawn_interval
             max_enemies = current.max_active_enemies
+            spawns = current.active_spawn_points
 
         # Clamp bounds for stable gameplay.
         spawn = max(
@@ -55,5 +58,6 @@ class RuleFuzzyController:
             self.cfg.min_active_enemies,
             min(self.cfg.max_active_enemies, max_enemies),
         )
+        spawns = max(2, min(6, spawns))
 
-        return replace(current, spawn_interval=spawn, max_active_enemies=max_enemies)
+        return replace(current, spawn_interval=spawn, max_active_enemies=max_enemies, active_spawn_points=spawns)

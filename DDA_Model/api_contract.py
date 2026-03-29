@@ -11,6 +11,7 @@ class StateModel(BaseModel):
 class CurrentDifficultyModel(BaseModel):
     spawn_interval: float = Field(gt=0.0)
     max_active_enemies: int = Field(ge=1)
+    active_spawn_points: int = Field(ge=2)
 
 
 class DecideRequest(BaseModel):
@@ -23,6 +24,7 @@ class DecideRequest(BaseModel):
 class DecisionModel(BaseModel):
     spawn_interval: float
     max_active_enemies: int
+    active_spawn_points: int
 
 
 class MetaModel(BaseModel):

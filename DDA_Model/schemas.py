@@ -17,3 +17,4 @@ class DifficultyParams:
 
     spawn_interval: float
     max_active_enemies: int
+    active_spawn_points: int

@@ -29,7 +29,7 @@ public class WeaponController : MonoBehaviour
 
     void Update()
     {
-        bool firePressed = Mouse.current != null && Mouse.current.leftButton.isPressed;
+        bool firePressed = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
         
         if (firePressed && Time.time >= nextFireTime)
         {

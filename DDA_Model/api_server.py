@@ -30,6 +30,7 @@ def decide(payload: DecideRequest) -> DecideResponse:
     current = DifficultyParams(
         spawn_interval=payload.current_difficulty.spawn_interval,
         max_active_enemies=payload.current_difficulty.max_active_enemies,
+        active_spawn_points=payload.current_difficulty.active_spawn_points,
     )
 
     decided = controller.decide(state, current)
@@ -42,6 +43,7 @@ def decide(payload: DecideRequest) -> DecideResponse:
             "after": {
                 "spawn_interval": decided.spawn_interval,
                 "max_active_enemies": decided.max_active_enemies,
+                "active_spawn_points": decided.active_spawn_points,
             },
             "source": "api",
         }
@@ -52,6 +54,7 @@ def decide(payload: DecideRequest) -> DecideResponse:
         decision=DecisionModel(
             spawn_interval=decided.spawn_interval,
             max_active_enemies=decided.max_active_enemies,
+            active_spawn_points=decided.active_spawn_points,
         ),
         meta=MetaModel(controller="rule_fuzzy_v1"),
     )

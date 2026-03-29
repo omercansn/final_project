@@ -71,7 +71,8 @@ public class PddaApiClient : MonoBehaviour
 
         spawnSettings.ApplyDecision(
             response.decision.spawn_interval,
-            response.decision.max_active_enemies
+            response.decision.max_active_enemies,
+            response.decision.active_spawn_points
         );
 
         windowId++;
@@ -95,7 +96,8 @@ public class PddaApiClient : MonoBehaviour
             current_difficulty = new CurrentDifficultyPayload
             {
                 spawn_interval = spawnSettings.SpawnInterval,
-                max_active_enemies = spawnSettings.MaxActiveEnemies
+                max_active_enemies = spawnSettings.MaxActiveEnemies,
+                active_spawn_points = spawnSettings.ActiveSpawnPoints
             }
         };
     }
@@ -134,6 +136,7 @@ public class PddaApiClient : MonoBehaviour
     {
         public float spawn_interval;
         public int max_active_enemies;
+        public int active_spawn_points;
     }
 
     [Serializable]
@@ -148,5 +151,6 @@ public class PddaApiClient : MonoBehaviour
     {
         public float spawn_interval;
         public int max_active_enemies;
+        public int active_spawn_points;
     }
 }

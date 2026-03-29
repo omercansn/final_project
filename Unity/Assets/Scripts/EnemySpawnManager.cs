@@ -4,14 +4,14 @@ using UnityEngine;
 
 public class EnemySpawnManager : MonoBehaviour
 {
-    [Header("Dependencies")]
-    public SpawnSettingsApplier spawnSettings; // Connect to the PDDA component
+    [Header("Dépendances")]
+    public SpawnSettingsApplier spawnSettings; // Lier au composant PDDA
     
-    [Header("Spawn Settings")]
+    [Header("Paramètres d'apparition")]
     public GameObject enemyPrefab;
     public List<Transform> spawnPoints;
     
-    [Header("Safety Checks")]
+    [Header("Contrôles de sécurité")]
     public bool spawnEnabled = true;
 
     private int currentActiveEnemies = 0;
@@ -36,13 +36,13 @@ public class EnemySpawnManager : MonoBehaviour
 
         if (spawnPoints == null || spawnPoints.Count == 0)
         {
-            Debug.LogError("EnemySpawnManager: No spawn points configured. Spawning disabled.");
+            Debug.LogError("EnemySpawnManager: Aucun point d'apparition configuré. Apparition désactivée.");
             spawnEnabled = false;
         }
 
         if (enemyPrefab == null)
         {
-            Debug.LogError("EnemySpawnManager: No enemy prefab configured. Spawning disabled.");
+            Debug.LogError("EnemySpawnManager: Aucun prefab d'ennemi configuré. Apparition désactivée.");
             spawnEnabled = false;
         }
 
@@ -65,12 +65,12 @@ public class EnemySpawnManager : MonoBehaviour
     {
         while (spawnEnabled)
         {
-            // Wait based on PDDA controlled interval
-            // Adding a small random variation (+-10%) so they don't spawn rhythmically
-            float pddaInterval = spawnSettings != null ? spawnSettings.SpawnInterval : 2.0f;
-            float variedInterval = pddaInterval * Random.Range(0.9f, 1.1f);
+            // Attendre selon l'intervalle contrôlé par le PDDA
+            // Ajout d'une petite variation aléatoire (+-10%) pour éviter un rythme répétitif
+            float pdda_interval = spawnSettings != null ? spawnSettings.SpawnInterval : 2.0f;
+            float varied_interval = pdda_interval * Random.Range(0.9f, 1.1f);
             
-            yield return new WaitForSeconds(variedInterval);
+            yield return new WaitForSeconds(varied_interval);
 
             TrySpawnEnemy();
         }
@@ -78,11 +78,11 @@ public class EnemySpawnManager : MonoBehaviour
 
     private void TrySpawnEnemy()
     {
-        int maxAllowed = spawnSettings != null ? spawnSettings.MaxActiveEnemies : 6;
+        int max_allowed = spawnSettings != null ? spawnSettings.MaxActiveEnemies : 6;
 
-        if (currentActiveEnemies >= maxAllowed)
+        if (currentActiveEnemies >= max_allowed)
         {
-            // Skipping spawn because PDDA limit reached
+            // Apparition ignorée car la limite PDDA est atteinte
             return;
         }
 
@@ -91,19 +91,23 @@ public class EnemySpawnManager : MonoBehaviour
 
     private void SpawnEnemy()
     {
-        // Pick random spawn point
-        Transform sp = spawnPoints[Random.Range(0, spawnPoints.Count)];
+        // Limiter le choix aux points d'apparition actifs définis par le PDDA
+        int active_count = spawnSettings != null ? spawnSettings.ActiveSpawnPoints : 2;
+        int max_index = Mathf.Min(active_count, spawnPoints.Count);
         
-        // Instantiate
+        // Choisir un point aléatoire parmi la sélection active
+        Transform sp = spawnPoints[Random.Range(0, max_index)];
+        
+        // Instancier
         Instantiate(enemyPrefab, sp.position, sp.rotation);
         
         currentActiveEnemies++;
-        Debug.Log($"[SpawnManager] Spawned virus at {sp.name}. Active: {currentActiveEnemies}/{(spawnSettings != null ? spawnSettings.MaxActiveEnemies : 6)}");
+        Debug.Log($"[SpawnManager] Virus apparu à {sp.name}. Actifs: {currentActiveEnemies}/{(spawnSettings != null ? spawnSettings.MaxActiveEnemies : 6)} | Points configurés: {max_index}");
     }
 
     private void HandleEnemyDied()
     {
         currentActiveEnemies--;
-        currentActiveEnemies = Mathf.Max(0, currentActiveEnemies); // Safety clamp
+        currentActiveEnemies = Mathf.Max(0, currentActiveEnemies); // Sécurité
     }
 }
