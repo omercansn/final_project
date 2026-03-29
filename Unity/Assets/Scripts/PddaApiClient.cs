@@ -14,7 +14,7 @@ public class PddaApiClient : MonoBehaviour
     [SerializeField] private SpawnSettingsApplier spawnSettings;
     [SerializeField] private GameplayTelemetryCollector telemetryCollector;
 
-    private int windowId = 1;
+    private static int windowId = 1;
 
     private void Start()
     {
