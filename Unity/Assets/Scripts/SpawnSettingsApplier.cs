@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class SpawnSettingsApplier : MonoBehaviour
 {
-    // Static variables to persist difficulty state across scene reloads (player deaths).
+    // Variables statiques pour conserver l'état de difficulté lors des rechargements de scène (morts du joueur).
     private static float currentSpawnInterval = -1f;
     private static int currentMaxActiveEnemies = -1;
 
@@ -15,7 +15,7 @@ public class SpawnSettingsApplier : MonoBehaviour
 
     private void Awake()
     {
-        // If not initialized yet (first run for the session), use default values
+        // Si non initialisé (premier lancement de la session), utiliser les valeurs par défaut
         if (currentSpawnInterval < 0f)
         {
             currentSpawnInterval = defaultSpawnInterval;

@@ -1,16 +1,20 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using System.Collections;
 
 public class WeaponController : MonoBehaviour
 {
-    [Header("Weapon Settings")]
+    [Header("Paramètres de l'arme")]
     public float damage = 25f;
     public float range = 100f;
-    public float fireRate = 0.2f; // Seconds between shots
+    public float fireRate = 0.2f;
+    public float bulletSpeed = 150f; // Vitesse de vol du projectile
 
-    [Header("References")]
+    [Header("Références")]
     public Camera fpsCamera;
     public ParticleSystem muzzleFlash;
+    public Transform gunBarrelEnd; // Point de sortie au bout du canon
+    public GameObject bulletPrefab; // Objet projectile (Sphere/Capsule) à assigner via Unity
 
     private float nextFireTime = 0f;
 
@@ -19,13 +23,12 @@ public class WeaponController : MonoBehaviour
         if (fpsCamera == null)
         {
             fpsCamera = Camera.main;
-            Debug.LogWarning("WeaponController: fpsCamera not assigned. Found Camera.main automatically.");
+            Debug.LogWarning("WeaponController: fpsCamera non assignée. Recherche de Camera.main par défaut.");
         }
     }
 
     void Update()
     {
-        // Handle firing using New Input System
         bool firePressed = Mouse.current != null && Mouse.current.leftButton.isPressed;
         
         if (firePressed && Time.time >= nextFireTime)
@@ -37,35 +40,79 @@ public class WeaponController : MonoBehaviour
 
     private void Shoot()
     {
-        // Report shot fired to PDDA Telemetry
         GameplayTelemetryCollector.ReportShotFired();
 
-        // Optional visual effect
         if (muzzleFlash != null)
         {
             muzzleFlash.Play();
         }
 
-        // Raycast from exact center of screen
         Vector3 rayOrigin = fpsCamera.ViewportToWorldPoint(new Vector3(0.5f, 0.5f, 0.0f));
         Ray ray = new Ray(rayOrigin, fpsCamera.transform.forward);
-        RaycastHit hit;
 
-        if (Physics.Raycast(ray, out hit, range))
+        RaycastHit[] hits = Physics.RaycastAll(ray, range);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        Vector3 targetHitPoint = rayOrigin + (fpsCamera.transform.forward * range);
+        EnemyController targetEnemy = null;
+
+        foreach (RaycastHit h in hits)
         {
-            // Debug hit in console
-            Debug.Log("Hit: " + hit.transform.name);
+            if (h.transform.root == transform.root)
+                continue;
 
-            // Did we hit an enemy?
-            EnemyController enemy = hit.transform.GetComponent<EnemyController>();
-            if (enemy != null)
-            {
-                // We got a hit on a target that counts!
-                GameplayTelemetryCollector.ReportShotHit();
-                
-                // Apply damage
-                enemy.TakeDamage(damage);
-            }
+            targetHitPoint = h.point;
+            targetEnemy = h.collider.GetComponentInParent<EnemyController>();
+            break;
+        }
+
+        Transform startPoint = (gunBarrelEnd != null) ? gunBarrelEnd : transform;
+        StartCoroutine(AnimateBulletAndHit(startPoint.position, targetHitPoint, targetEnemy));
+    }
+
+    private IEnumerator AnimateBulletAndHit(Vector3 startPos, Vector3 targetPos, EnemyController hitEnemy)
+    {
+        GameObject bullet = null;
+
+        // Si un prefab est assigné, l'instancier, sinon créer une sphère primitive
+        if (bulletPrefab != null)
+        {
+            bullet = Instantiate(bulletPrefab, startPos, Quaternion.identity);
+        }
+        else
+        {
+            bullet = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            bullet.transform.position = startPos;
+            bullet.transform.localScale = new Vector3(0.2f, 0.2f, 0.2f);
+            Destroy(bullet.GetComponent<Collider>()); // Supprimer le collider pour éviter les collisions
+        }
+
+        // Orienter le bout du projectile vers la cible (utile si c'est une capsule/cône)
+        bullet.transform.LookAt(targetPos);
+
+        float distance = Vector3.Distance(startPos, targetPos);
+        float duration = distance / bulletSpeed; // Temps de vol basé sur la vitesse
+        float elapsed = 0f;
+
+        while (elapsed < duration && bullet != null)
+        {
+            elapsed += Time.deltaTime;
+            float t = elapsed / duration;
+            bullet.transform.position = Vector3.Lerp(startPos, targetPos, t);
+            yield return null;
+        }
+
+        // Le projectile a atteint la cible (destruction visuelle)
+        if (bullet != null)
+        {
+            Destroy(bullet);
+        }
+
+        // Si le calcul initial (Raycast) prévoyait de toucher un ennemi, appliquer les dégâts maintenant :
+        if (hitEnemy != null)
+        {
+            GameplayTelemetryCollector.ReportShotHit();
+            hitEnemy.TakeDamage(damage);
         }
     }
 }

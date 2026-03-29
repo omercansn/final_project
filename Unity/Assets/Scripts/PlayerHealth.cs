@@ -3,24 +3,28 @@ using System.Collections;
 
 public class PlayerHealth : MonoBehaviour
 {
-    [Header("Settings")]
+    [Header("Paramètres")]
     public float maxHealth = 100f;
     [SerializeField] private float currentHealth;
+    public float fall_threshold_y = -10f; // Seuil de chute pour la téléportation
     
-    [Header("Effects")]
-    public float healRate = 2f; // Passive heal per second if not taken damage recently
-    public float healDelay = 5f; // Seconds before passive heal starts
+    [Header("Effets")]
+    public float healRate = 2f; // Guérison passive par seconde
+    public float healDelay = 5f; // Délai avant la guérison
 
     private float lastDamageTime;
     private bool isDead = false;
+    private Vector3 initial_spawn_position; // Point de réapparition initial
 
-    // Optional event for UI updates
+    // Événement optionnel pour la mise à jour de l'interface utilisateur
     public event System.Action<float, float> OnHealthChanged;
 
     void Start()
     {
         currentHealth = maxHealth;
-        // Ensure player alive status in telemetry at start
+        initial_spawn_position = transform.position; // Sauvegarder la position de départ
+        
+        // Assurer le statut de vie du joueur dans la télémétrie au démarrage
         GameplayTelemetryCollector.ReportPlayerAlive(true);
     }
 
@@ -28,32 +32,51 @@ public class PlayerHealth : MonoBehaviour
     {
         if (isDead) return;
 
-        // Passive heal logic
+        // Logique de guérison passive
         if (Time.time - lastDamageTime > healDelay && currentHealth < maxHealth)
         {
             currentHealth += healRate * Time.deltaTime;
             currentHealth = Mathf.Min(currentHealth, maxHealth);
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
         }
+
+        // Vérification de la chute (Out of Bounds)
+        if (transform.position.y < fall_threshold_y)
+        {
+            teleport_to_spawn();
+        }
+    }
+
+    private void teleport_to_spawn()
+    {
+        // Désactiver le contrôleur de personnage pour forcer le déplacement physique
+        CharacterController cc = GetComponent<CharacterController>();
+        if (cc != null) cc.enabled = false;
+        
+        transform.position = initial_spawn_position;
+        
+        if (cc != null) cc.enabled = true;
+        
+        Debug.Log("Joueur téléporté au point d'apparition après une chute.");
     }
 
     public void TakeDamage(float damageAmount)
     {
         if (isDead) return;
 
-        // Apply damage
+        // Appliquer les dégâts
         currentHealth -= damageAmount;
         lastDamageTime = Time.time;
         
-        // Report to PDDA Telemetry
+        // Rapporter à la télémétrie PDDA
         GameplayTelemetryCollector.ReportDamageTaken(damageAmount);
 
-        // Trigger UI event if anyone is listening
+        // Déclencher l'événement UI
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
 
         Debug.Log($"Player hit! HP: {currentHealth:F1}/{maxHealth}");
 
-        // Check for death
+        // Vérifier la mort
         if (currentHealth <= 0)
         {
             Die();
@@ -68,10 +91,10 @@ public class PlayerHealth : MonoBehaviour
 
         Debug.Log("Player Died!");
         
-        // Update telemetry status
+        // Mettre à jour le statut de télémétrie
         GameplayTelemetryCollector.ReportPlayerAlive(false);
 
-        // Notify GameManager to handle flow (switch to death camera, show UI, etc.)
+        // Notifier le GameManager de gérer le flux d'événements
         GameManager gm = FindFirstObjectByType<GameManager>();
         if (gm != null)
         {
@@ -82,7 +105,7 @@ public class PlayerHealth : MonoBehaviour
             Debug.LogWarning("PlayerHealth: No GameManager found to handle death state.");
         }
 
-        // Disable movement and weapon to prevent actions while dead
+        // Désactiver le mouvement et l'arme après la mort
         PlayerController pc = GetComponent<PlayerController>();
         if (pc != null) pc.enabled = false;
         
