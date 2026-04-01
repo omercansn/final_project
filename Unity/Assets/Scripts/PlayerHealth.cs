@@ -1,30 +1,38 @@
 using UnityEngine;
 using System.Collections;
 
+/// <summary>
+/// Système de santé du joueur.
+/// Gère les points de vie, la guérison passive, la détection de chute
+/// hors limites et la séquence de mort. Rapporte les dégâts subis
+/// à la télémétrie PDDA pour le calcul du score de stress.
+/// </summary>
 public class PlayerHealth : MonoBehaviour
 {
     [Header("Paramètres")]
     public float maxHealth = 100f;
     [SerializeField] private float currentHealth;
     public float fall_threshold_y = -10f; // Seuil de chute pour la téléportation
-    
+
     [Header("Effets")]
-    public float healRate = 2f; // Guérison passive par seconde
-    public float healDelay = 5f; // Délai avant la guérison
+    public float healRate = 2f;   // Guérison passive par seconde
+    public float healDelay = 5f;  // Délai avant la guérison automatique
 
     private float lastDamageTime;
     private bool isDead = false;
     private Vector3 initial_spawn_position; // Point de réapparition initial
 
-    // Événement optionnel pour la mise à jour de l'interface utilisateur
+    /// <summary>Événement déclenché lors d'un changement de santé (pour l'UI).</summary>
     public event System.Action<float, float> OnHealthChanged;
 
     void Start()
     {
         currentHealth = maxHealth;
-        initial_spawn_position = transform.position; // Sauvegarder la position de départ
+
+        // Sauvegarder la position de départ pour la téléportation
+        initial_spawn_position = transform.position;
         
-        // Assurer le statut de vie du joueur dans la télémétrie au démarrage
+        // Assurer le statut de vie dans la télémétrie au démarrage
         GameplayTelemetryCollector.ReportPlayerAlive(true);
     }
 
@@ -32,24 +40,29 @@ public class PlayerHealth : MonoBehaviour
     {
         if (isDead) return;
 
-        // Logique de guérison passive
-        if (Time.time - lastDamageTime > healDelay && currentHealth < maxHealth)
+        // Logique de guérison passive après un délai sans dégâts
+        if (Time.time - lastDamageTime > healDelay
+            && currentHealth < maxHealth)
         {
             currentHealth += healRate * Time.deltaTime;
             currentHealth = Mathf.Min(currentHealth, maxHealth);
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
         }
 
-        // Vérification de la chute (Out of Bounds)
+        // Vérification de la chute hors limites (Out of Bounds)
         if (transform.position.y < fall_threshold_y)
         {
             teleport_to_spawn();
         }
     }
 
+    /// <summary>
+    /// Téléporte le joueur au point d'apparition initial.
+    /// Désactive temporairement le CharacterController pour
+    /// permettre le déplacement forcé de la position.
+    /// </summary>
     private void teleport_to_spawn()
     {
-        // Désactiver le contrôleur de personnage pour forcer le déplacement physique
         CharacterController cc = GetComponent<CharacterController>();
         if (cc != null) cc.enabled = false;
         
@@ -57,9 +70,15 @@ public class PlayerHealth : MonoBehaviour
         
         if (cc != null) cc.enabled = true;
         
-        Debug.Log("Joueur téléporté au point d'apparition après une chute.");
+        Debug.Log(
+            "Joueur téléporté au point d'apparition après une chute.");
     }
 
+    /// <summary>
+    /// Inflige des dégâts au joueur et rapporte l'événement
+    /// à la télémétrie PDDA.
+    /// </summary>
+    /// <param name="damageAmount">Montant des dégâts (points de vie).</param>
     public void TakeDamage(float damageAmount)
     {
         if (isDead) return;
@@ -71,10 +90,10 @@ public class PlayerHealth : MonoBehaviour
         // Rapporter à la télémétrie PDDA
         GameplayTelemetryCollector.ReportDamageTaken(damageAmount);
 
-        // Déclencher l'événement UI
+        // Déclencher l'événement de mise à jour de l'interface
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
 
-        Debug.Log($"Player hit! HP: {currentHealth:F1}/{maxHealth}");
+        Debug.Log($"Joueur touché ! PV : {currentHealth:F1}/{maxHealth}");
 
         // Vérifier la mort
         if (currentHealth <= 0)
@@ -83,18 +102,22 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Séquence de mort : mettre à jour la télémétrie, notifier
+    /// le GameManager et désactiver les contrôles du joueur.
+    /// </summary>
     private void Die()
     {
         isDead = true;
         currentHealth = 0;
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
 
-        Debug.Log("Player Died!");
+        Debug.Log("Le joueur est mort !");
         
-        // Mettre à jour le statut de télémétrie
+        // Mettre à jour le statut de vie dans la télémétrie
         GameplayTelemetryCollector.ReportPlayerAlive(false);
 
-        // Notifier le GameManager de gérer le flux d'événements
+        // Notifier le GameManager pour gérer le flux d'événements
         GameManager gm = FindFirstObjectByType<GameManager>();
         if (gm != null)
         {
@@ -102,7 +125,9 @@ public class PlayerHealth : MonoBehaviour
         }
         else
         {
-            Debug.LogWarning("PlayerHealth: No GameManager found to handle death state.");
+            Debug.LogWarning(
+                "PlayerHealth : Aucun GameManager trouvé "
+                + "pour gérer l'état de mort.");
         }
 
         // Désactiver le mouvement et l'arme après la mort

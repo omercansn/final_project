@@ -1,26 +1,31 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+/// <summary>
+/// Contrôleur de mouvement du joueur en vue première personne (FPS).
+/// Utilise le New Input System pour le déplacement (WASD), le saut (Espace)
+/// et applique la gravité via le CharacterController intégré.
+/// Le déplacement est relatif à l'orientation de la caméra principale.
+/// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController : MonoBehaviour
 {
-    [Header("Movement")]
+    [Header("Mouvement")]
     public float moveSpeed = 6f;
     public float gravity = -9.81f;
     public float jumpHeight = 1.5f;
 
-
     private CharacterController controller;
     private Vector3 velocity;
 
-    // Track if we're grounded using CharacterController's built-in check
+    // Vérification du contact avec le sol via le CharacterController
     private bool isGrounded;
 
     void Start()
     {
         controller = GetComponent<CharacterController>();
 
-        // Lock cursor to center of screen and hide it
+        // Verrouiller le curseur au centre de l'écran et le masquer
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
     }
@@ -30,17 +35,23 @@ public class PlayerController : MonoBehaviour
         HandleMovement();
     }
 
+    /// <summary>
+    /// Gère le déplacement du joueur, le saut et la gravité.
+    /// Le vecteur de déplacement est calculé relativement à l'orientation
+    /// de la caméra, permettant au joueur d'avancer dans la direction
+    /// où il regarde.
+    /// </summary>
     private void HandleMovement()
     {
-        // Ground check
+        // Vérification du contact au sol
         isGrounded = controller.isGrounded;
         if (isGrounded && velocity.y < 0)
         {
-            // Keep a small downward force to stick to the ground
+            // Petite force vers le bas pour coller au sol
             velocity.y = -2f;
         }
 
-        // Get Input using New Input System
+        // Lecture des entrées via le New Input System
         float x = 0f;
         float z = 0f;
 
@@ -52,13 +63,12 @@ public class PlayerController : MonoBehaviour
             if (Keyboard.current.sKey.isPressed) z -= 1f;
         }
 
-        // Calculate move direction relative to precisely where the CAMERA is looking
-        // This makes W always move "forward" into the scene from the player's view
+        // Calcul de la direction relative à l'orientation de la caméra
         Transform camTransform = Camera.main.transform;
         Vector3 forward = camTransform.forward;
         Vector3 right = camTransform.right;
 
-        // Flatten the vectors so player doesn't fly into the air when looking up
+        // Aplatir les vecteurs pour éviter le vol lors d'un regard vers le haut
         forward.y = 0f;
         right.y = 0f;
         forward.Normalize();
@@ -66,19 +76,19 @@ public class PlayerController : MonoBehaviour
 
         Vector3 move = (forward * z + right * x);
 
-        // Apply movement
+        // Appliquer le déplacement horizontal
         controller.Move(move * moveSpeed * Time.deltaTime);
 
-        // Jump
-        bool jumpPressed = Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame;
+        // Saut : calculer la vélocité verticale initiale
+        bool jumpPressed = Keyboard.current != null
+            && Keyboard.current.spaceKey.wasPressedThisFrame;
         if (jumpPressed && isGrounded)
         {
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
         }
 
-        // Apply Gravity
+        // Appliquer la gravité
         velocity.y += gravity * Time.deltaTime;
         controller.Move(velocity * Time.deltaTime);
     }
-
 }

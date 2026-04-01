@@ -2,29 +2,35 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
 
+/// <summary>
+/// Contrôleur d'un ennemi (virus) dans l'arène.
+/// Gère le déplacement via NavMeshAgent, l'attaque du joueur
+/// et la notification de la télémétrie PDDA lors de la mort.
+/// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
 public class EnemyController : MonoBehaviour
 {
-    [Header("Stats")]
+    [Header("Statistiques")]
     public float maxHealth = 50f;
     public float damage = 15f;
     public float attackRange = 2f;
     public float attackCooldown = 1.5f;
 
-    [Header("Visual Theme (Virus)")]
-    public Material virusMaterial; // Will be assigned to a red/purple glowing material
+    [Header("Thème visuel (Virus)")]
+    public Material virusMaterial; // Matériau émissif rouge/violet à assigner
     public Renderer enemyRenderer;
 
     private float currentHealth;
-    private float timeSpawned;
+    private float timeSpawned;       // Instant d'apparition pour le calcul du TTK
     private float lastAttackTime;
     private bool isDead = false;
     
-    // References
+    // Références aux composants externes
     private NavMeshAgent agent;
     private Transform playerTarget;
     private PlayerHealth playerHealth;
 
+    /// <summary>Événement statique déclenché à la mort d'un ennemi.</summary>
     public static event System.Action OnEnemyDied;
 
     void Start()
@@ -33,13 +39,13 @@ public class EnemyController : MonoBehaviour
         currentHealth = maxHealth;
         timeSpawned = Time.time;
 
-        // Apply visual theme if provided
+        // Appliquer le thème visuel si un matériau est fourni
         if (enemyRenderer != null && virusMaterial != null)
         {
             enemyRenderer.material = virusMaterial;
         }
 
-        // Find the player object (can be improved with a GameManager lookup)
+        // Rechercher l'objet joueur par son tag
         GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
         if (playerObj != null)
         {
@@ -48,7 +54,7 @@ public class EnemyController : MonoBehaviour
         }
         else
         {
-            Debug.LogWarning("EnemyController: Player not found (needs 'Player' tag).");
+            Debug.LogWarning("EnemyController : Joueur introuvable (tag 'Player' requis).");
         }
     }
 
@@ -56,16 +62,31 @@ public class EnemyController : MonoBehaviour
     {
         if (isDead) return;
 
-        if (playerTarget != null)
+        // ARRÊTER TOUTE ACTIVITÉ SI LA PARTIE EST TERMINÉE (Mort du joueur)
+        if (GameManager.Instance != null && GameManager.Instance.isGameOver)
         {
-            // Yalnızca agent NavMesh üzerindeyse hareket kodu çalışsın
             if (agent.isActiveAndEnabled && agent.isOnNavMesh)
             {
-                // Move towards player
+                agent.isStopped = true;
+            }
+            return;
+        }
+
+        if (playerTarget != null)
+        {
+            // Vérifier que l'agent est actif et présent sur le NavMesh
+            if (agent.isActiveAndEnabled && agent.isOnNavMesh)
+            {
+                // Reprendre le mouvement si nécessaire (cas après mort/restart in-situ éventuel)
+                if (agent.isStopped) agent.isStopped = false;
+
+                // Se déplacer vers le joueur
                 agent.SetDestination(playerTarget.position);
 
-                // Check attack range
-                float distanceToPlayer = Vector3.Distance(transform.position, playerTarget.position);
+                // Vérifier la portée d'attaque
+                float distanceToPlayer = Vector3.Distance(
+                    transform.position, playerTarget.position);
+
                 if (distanceToPlayer <= attackRange)
                 {
                     AttackPlayer();
@@ -74,6 +95,9 @@ public class EnemyController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Inflige des dégâts au joueur si le temps de recharge est écoulé.
+    /// </summary>
     private void AttackPlayer()
     {
         if (Time.time - lastAttackTime >= attackCooldown)
@@ -82,15 +106,18 @@ public class EnemyController : MonoBehaviour
             
             if (playerHealth != null)
             {
-                // Cause damage to player
+                // Infliger des dégâts au joueur
                 playerHealth.TakeDamage(damage);
                 
-                // Optional: add a small visual "virus strike" pulse effect here
-                Debug.Log("Enemy attacked player!");
+                Debug.Log("L'ennemi a attaqué le joueur !");
             }
         }
     }
 
+    /// <summary>
+    /// Réduit les points de vie de l'ennemi et déclenche la mort si nécessaire.
+    /// </summary>
+    /// <param name="amount">Montant des dégâts reçus.</param>
     public void TakeDamage(float amount)
     {
         if (isDead) return;
@@ -103,24 +130,32 @@ public class EnemyController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Gère la séquence de mort : calcul du TTK, notification
+    /// à la télémétrie PDDA et au gestionnaire d'apparition.
+    /// </summary>
     private void Die()
     {
         isDead = true;
         agent.isStopped = true;
         
-        // Calculate Time To Kill for PDDA
+        // Calculer le Time To Kill pour la télémétrie PDDA
         float timeToKill = Time.time - timeSpawned;
         GameplayTelemetryCollector.ReportEnemyKilled(timeToKill);
 
-        // Notify spawn manager
+        // Notifier le gestionnaire d'apparition
         OnEnemyDied?.Invoke();
 
-        Debug.Log($"Enemy virus destroyed! TTK: {timeToKill:F2}s");
+        Debug.Log($"Virus ennemi détruit ! TTK : {timeToKill:F2}s");
 
-        // Visual death effect (shrink to nothing instead of popping instantly)
+        // Effet de mort visuel (rétrécissement progressif)
         StartCoroutine(DissolveAndDestroy());
     }
 
+    /// <summary>
+    /// Coroutine d'effet de dissolution : l'ennemi rétrécit
+    /// progressivement avant d'être détruit.
+    /// </summary>
     private IEnumerator DissolveAndDestroy()
     {
         float duration = 0.5f;

@@ -1,7 +1,24 @@
+"""
+Contrat d'interface HTTP entre Unity et le service Python PDDA.
+
+Ce module définit les modèles Pydantic v2 utilisés pour la validation
+automatique des requêtes et réponses de l'endpoint POST /decide.
+Les contraintes de validation (Field) garantissent l'intégrité des
+données à la frontière du système.
+"""
+
 from pydantic import BaseModel, Field
 
 
 class StateModel(BaseModel):
+    """État de télémétrie agrégé pour une fenêtre de décision.
+
+    Champs:
+        accuracy: Précision du joueur, ratio [0, 1].
+        damage_taken: Dégâts subis pendant la fenêtre (≥ 0).
+        time_to_kill: TTK moyen en secondes (≥ 0).
+        survival_time: Temps de survie en secondes (≥ 0).
+    """
     accuracy: float = Field(ge=0.0, le=1.0)
     damage_taken: float = Field(ge=0.0)
     time_to_kill: float = Field(ge=0.0)
@@ -9,12 +26,27 @@ class StateModel(BaseModel):
 
 
 class CurrentDifficultyModel(BaseModel):
+    """Paramètres de difficulté courants envoyés par Unity.
+
+    Champs:
+        spawn_interval: Intervalle d'apparition actuel (> 0 s).
+        max_active_enemies: Plafond d'ennemis actifs (≥ 1).
+        active_spawn_points: Nombre de points d'apparition actifs (≥ 2).
+    """
     spawn_interval: float = Field(gt=0.0)
     max_active_enemies: int = Field(ge=1)
     active_spawn_points: int = Field(ge=2)
 
 
 class DecideRequest(BaseModel):
+    """Corps de la requête POST /decide envoyée par Unity.
+
+    Champs:
+        window_id: Identifiant incrémental de la fenêtre (≥ 1).
+        ts: Horodatage optionnel au format UTC+03.
+        state: Télémétrie agrégée de la fenêtre.
+        current_difficulty: Paramètres de difficulté avant décision.
+    """
     window_id: int = Field(ge=1)
     ts: str | None = None
     state: StateModel
@@ -22,16 +54,25 @@ class DecideRequest(BaseModel):
 
 
 class DecisionModel(BaseModel):
+    """Paramètres de difficulté décidés par le contrôleur PDDA."""
     spawn_interval: float
     max_active_enemies: int
     active_spawn_points: int
 
 
 class MetaModel(BaseModel):
+    """Métadonnées de la décision (identification du contrôleur actif)."""
     controller: str
 
 
 class DecideResponse(BaseModel):
+    """Réponse retournée par POST /decide.
+
+    Champs:
+        window_id: Miroir de l'identifiant de fenêtre (corrélation logs).
+        decision: Nouveaux paramètres de difficulté à appliquer.
+        meta: Métadonnées du contrôleur ayant pris la décision.
+    """
     window_id: int
     decision: DecisionModel
     meta: MetaModel

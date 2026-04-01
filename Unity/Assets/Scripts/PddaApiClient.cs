@@ -4,51 +4,78 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
 
+/// <summary>
+/// Client HTTP pour la boucle de décision PDDA.
+/// Envoie périodiquement un instantané de télémétrie au service Python
+/// (POST /decide) et applique la décision retournée au SpawnSettingsApplier.
+/// </summary>
 public class PddaApiClient : MonoBehaviour
 {
-    [Header("Endpoint")]
+    [Header("Point de terminaison")]
     [SerializeField] private string decideUrl = "http://127.0.0.1:8000/decide";
     [SerializeField] private float decisionIntervalSeconds = 5f;
 
-    [Header("References")]
+    [Header("Références")]
     [SerializeField] private SpawnSettingsApplier spawnSettings;
     [SerializeField] private GameplayTelemetryCollector telemetryCollector;
 
+    // Identifiant incrémental de la fenêtre (statique pour survivre aux rechargements)
     private static int windowId = 1;
 
     private void Start()
     {
+        // Vérifier que les références obligatoires sont assignées
         if (spawnSettings == null || telemetryCollector == null)
         {
-            Debug.LogError("PddaApiClient: Missing required references.");
+            Debug.LogError(
+                "PddaApiClient : Références obligatoires manquantes.");
             enabled = false;
             return;
         }
 
-        // Keep API cadence aligned with telemetry window length.
+        // Synchroniser la cadence de décision avec la durée de la fenêtre
         if (telemetryCollector.DecisionWindowSeconds > 0f)
         {
-            decisionIntervalSeconds = telemetryCollector.DecisionWindowSeconds;
+            decisionIntervalSeconds =
+                telemetryCollector.DecisionWindowSeconds;
         }
 
+        // Démarrer la boucle de décision
         StartCoroutine(DecisionLoop());
     }
 
+    /// <summary>
+    /// Boucle infinie : envoyer une requête de décision puis attendre
+    /// l'intervalle configuré avant le cycle suivant.
+    /// Ignore les cycles lorsque la partie est terminée (mort du joueur)
+    /// afin d'éviter les « fenêtres fantômes » qui faussent le stress.
+    /// </summary>
     private IEnumerator DecisionLoop()
     {
         while (true)
         {
-            yield return SendDecisionRequest();
+            // Ne pas envoyer de données si la partie est terminée
+            if (GameManager.Instance == null || !GameManager.Instance.isGameOver)
+            {
+                yield return SendDecisionRequest();
+            }
+
             yield return new WaitForSeconds(decisionIntervalSeconds);
         }
     }
 
+    /// <summary>
+    /// Construit la requête JSON, l'envoie au service Python,
+    /// analyse la réponse et applique la décision.
+    /// </summary>
     private IEnumerator SendDecisionRequest()
     {
+        // Construire le corps de la requête à partir de la télémétrie
         DecideRequest req = BuildRequest();
         string json = JsonUtility.ToJson(req);
         byte[] bodyRaw = Encoding.UTF8.GetBytes(json);
 
+        // Préparer la requête HTTP POST
         using UnityWebRequest request = new UnityWebRequest(decideUrl, "POST");
         request.uploadHandler = new UploadHandlerRaw(bodyRaw);
         request.downloadHandler = new DownloadHandlerBuffer();
@@ -56,19 +83,24 @@ public class PddaApiClient : MonoBehaviour
 
         yield return request.SendWebRequest();
 
+        // Vérifier le succès de la requête réseau
         if (request.result != UnityWebRequest.Result.Success)
         {
-            Debug.LogWarning($"PDDA request failed: {request.error}");
+            Debug.LogWarning($"Requête PDDA échouée : {request.error}");
             yield break;
         }
 
-        DecideResponse response = JsonUtility.FromJson<DecideResponse>(request.downloadHandler.text);
+        // Analyser la réponse JSON du contrôleur
+        DecideResponse response = JsonUtility.FromJson<DecideResponse>(
+            request.downloadHandler.text);
+
         if (response == null || response.decision == null)
         {
-            Debug.LogWarning("PDDA response parse failed.");
+            Debug.LogWarning("Échec de l'analyse de la réponse PDDA.");
             yield break;
         }
 
+        // Appliquer la décision du contrôleur aux paramètres de jeu
         spawnSettings.ApplyDecision(
             response.decision.spawn_interval,
             response.decision.max_active_enemies,
@@ -78,9 +110,14 @@ public class PddaApiClient : MonoBehaviour
         windowId++;
     }
 
+    /// <summary>
+    /// Construit l'objet de requête à partir de l'instantané de télémétrie
+    /// et des paramètres de difficulté courants.
+    /// </summary>
     private DecideRequest BuildRequest()
     {
-        TelemetryWindowSnapshot snapshot = telemetryCollector.ConsumeWindowSnapshot();
+        TelemetryWindowSnapshot snapshot =
+            telemetryCollector.ConsumeWindowSnapshot();
 
         return new DecideRequest
         {
@@ -102,55 +139,59 @@ public class PddaApiClient : MonoBehaviour
         };
     }
 
+    /// <summary>Génère un horodatage UTC+03 au format lisible.</summary>
     private static string GetUtcPlusThreeTimestamp()
     {
         DateTime utcPlus3 = DateTime.UtcNow.AddHours(3);
         return utcPlus3.ToString("yyyy-MM-dd HH:mm:ss 'UTC+03'");
     }
 
+    /// <summary>Arrondir un flottant à 3 décimales.</summary>
     private static float Round3(float value)
     {
         return (float)Math.Round(value, 3);
     }
 
+    // --- Structures de sérialisation JSON (internes) ---
+
     [Serializable]
     private class DecideRequest
     {
-        public int window_id;
-        public string ts;
-        public StatePayload state;
-        public CurrentDifficultyPayload current_difficulty;
+        public int window_id;       // Identifiant incrémental de la fenêtre
+        public string ts;           // Horodatage UTC+03
+        public StatePayload state;  // État de télémétrie agrégé
+        public CurrentDifficultyPayload current_difficulty; // Difficulté courante
     }
 
     [Serializable]
     private class StatePayload
     {
-        public float accuracy;
-        public float damage_taken;
-        public float time_to_kill;
-        public float survival_time;
+        public float accuracy;       // Précision du joueur [0, 1]
+        public float damage_taken;   // Dégâts subis (PV)
+        public float time_to_kill;   // TTK moyen (secondes)
+        public float survival_time;  // Temps de survie (secondes)
     }
 
     [Serializable]
     private class CurrentDifficultyPayload
     {
-        public float spawn_interval;
-        public int max_active_enemies;
-        public int active_spawn_points;
+        public float spawn_interval;     // Intervalle d'apparition (s)
+        public int max_active_enemies;   // Plafond d'ennemis actifs
+        public int active_spawn_points;  // Nombre de points d'apparition actifs
     }
 
     [Serializable]
     private class DecideResponse
     {
-        public int window_id;
-        public DecisionPayload decision;
+        public int window_id;            // Miroir de la requête (corrélation)
+        public DecisionPayload decision; // Nouveaux paramètres décidés
     }
 
     [Serializable]
     private class DecisionPayload
     {
-        public float spawn_interval;
-        public int max_active_enemies;
-        public int active_spawn_points;
+        public float spawn_interval;     // Nouvel intervalle d'apparition
+        public int max_active_enemies;   // Nouveau plafond d'ennemis
+        public int active_spawn_points;  // Nouveaux points actifs
     }
 }
