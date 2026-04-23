@@ -19,6 +19,7 @@ public class GameplayTelemetryCollector : MonoBehaviour
     private int shotsHit;
     private float damageTaken;
     private float aliveSecondsInWindow;
+    private float totalSurvivalTime;
     private bool playerAlive = true;
 
     // Échantillons de Time To Kill collectés pendant la fenêtre
@@ -33,6 +34,27 @@ public class GameplayTelemetryCollector : MonoBehaviour
 
     /// <summary>Durée de la fenêtre de décision en secondes.</summary>
     public float DecisionWindowSeconds => decisionWindowSeconds;
+
+    // --- Propriétés en lecture seule pour l'overlay de débogage ---
+    // Ces propriétés permettent de lire l'état courant de la fenêtre
+    // sans la consommer (contrairement à ConsumeWindowSnapshot).
+
+    /// <summary>Précision courante du joueur [0, 1].</summary>
+    public float CurrentAccuracy =>
+        shotsFired > 0 ? (float)shotsHit / shotsFired : lastAccuracy;
+
+    /// <summary>Total des dégâts subis dans la fenêtre courante.</summary>
+    public float CurrentDamageTaken => damageTaken;
+
+    /// <summary>TTK moyen courant (secondes).</summary>
+    public float CurrentTimeToKill =>
+        ttkSamples.Count > 0 ? Average(ttkSamples) : lastTtk;
+
+    /// <summary>Durée de survie dans la fenêtre courante (secondes).</summary>
+    public float CurrentSurvivalTime => aliveSecondsInWindow;
+
+    /// <summary>Temps de survie total depuis la dernière réapparition.</summary>
+    public float TotalSurvivalTime => totalSurvivalTime;
 
     private void Awake()
     {
@@ -62,6 +84,7 @@ public class GameplayTelemetryCollector : MonoBehaviour
         if (playerAlive)
         {
             aliveSecondsInWindow += Time.deltaTime;
+            totalSurvivalTime += Time.deltaTime;
         }
     }
 
@@ -111,6 +134,7 @@ public class GameplayTelemetryCollector : MonoBehaviour
         if (!isAlive)
         {
             ResetWindowCounters();
+            totalSurvivalTime = 0f;
         }
     }
 

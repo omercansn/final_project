@@ -14,6 +14,9 @@ public class PlayerHealth : MonoBehaviour
     [SerializeField] private float currentHealth;
     public float fall_threshold_y = -10f; // Seuil de chute pour la téléportation
 
+    /// <summary>Points de vie courants (lecture seule pour l'overlay).</summary>
+    public float CurrentHealth => currentHealth;
+
     [Header("Effets")]
     public float healRate = 2f;   // Guérison passive par seconde
     public float healDelay = 5f;  // Délai avant la guérison automatique

@@ -5,33 +5,141 @@ Ce module expose deux routes FastAPI :
   - GET  /health  : vérification de l'état du service
   - POST /decide  : point d'entrée principal de la boucle de décision
 
-Le serveur reçoit les instantanés de télémétrie envoyés par Unity,
-délègue la décision au contrôleur hybride (règles + lissage flou),
-journalise l'événement complet et retourne les nouveaux paramètres
-de difficulté au moteur de jeu.
+Le serveur supporte deux contrôleurs interchangeables :
+  - Phase 1 : RuleFuzzyController (règles symboliques)
+  - Phase 2 : MLController (modèle d'apprentissage supervisé)
+
+Le choix du contrôleur se fait par la variable d'environnement
+PDDA_CONTROLLER (valeurs : « rule » ou « ml »). Par défaut, le
+serveur tente de charger le modèle ML ; s'il est absent, il
+bascule automatiquement sur le contrôleur symbolique.
+
+Analyse émotionnelle (Phase 3+) :
+  La variable d'environnement PDDA_EMOTION (valeurs : « on » / « off »)
+  active ou désactive la capture webcam via emotion_analyzer.py.
+  Par défaut : off.
 """
+
+import os
+from pathlib import Path
 
 from fastapi import FastAPI
 
 from api_contract import DecideRequest, DecideResponse, DecisionModel, MetaModel
 from config import PDDAConfig
 from data_logger import DataLogger
-from rule_fuzzy_controller import RuleFuzzyController
 from schemas import DifficultyParams, TelemetryWindow
 
 # --- Initialisation de l'application et des composants ---
 
-app = FastAPI(title="PDDA Local API", version="0.1.0")
+app = FastAPI(title="PDDA Local API", version="0.2.0")
 
 cfg = PDDAConfig()                     # Configuration centralisée des seuils
-controller = RuleFuzzyController(cfg)  # Contrôleur de décision hybride
 logger = DataLogger()                  # Journaliseur JSONL en ajout seul
+
+# --- Sélection du contrôleur actif ---
+
+_MODEL_PATH = Path(__file__).resolve().parent / "models" / "dda_model.pkl"
+_QTABLE_PATH = Path(__file__).resolve().parent / "models" / "q_table.json"
+_CONTROLLER_ENV = os.environ.get("PDDA_CONTROLLER", "auto").lower()
+
+
+def _init_controller():
+    """Initialiser le contrôleur selon la configuration.
+
+    Stratégie de sélection :
+        - « rule »  : forcer le contrôleur symbolique (Phase 1)
+        - « ml »    : forcer le contrôleur ML supervisé (Phase 2)
+        - « ql »    : forcer le contrôleur Q-Learning (Phase 3)
+        - « auto »  : QL si q_table.json existe, sinon ML si .pkl
+                       existe, sinon symbolique
+
+    Returns:
+        Tuple (contrôleur, identifiant_lisible).
+    """
+    if _CONTROLLER_ENV == "rule":
+        from rule_fuzzy_controller import RuleFuzzyController
+
+        print("[PDDA] Contrôleur actif : RuleFuzzyController (Phase 1 — forcé)")
+        return RuleFuzzyController(cfg), "rule_fuzzy_v2"
+
+    if _CONTROLLER_ENV == "ml":
+        from ml_controller import MLController
+
+        ctrl = MLController(cfg)
+        name = f"ml_{ctrl.model_name.lower()}"
+        print(f"[PDDA] Contrôleur actif : MLController ({ctrl.model_name} — forcé)")
+        return ctrl, name
+
+    if _CONTROLLER_ENV == "ql":
+        from ql_controller import QLearningController
+
+        ctrl = QLearningController(cfg)
+        print("[PDDA] Contrôleur actif : QLearningController (Phase 3 — forcé)")
+        return ctrl, "ql_tabular"
+
+    # Mode auto : essayer QL d'abord, puis ML, puis symbolique
+    if _QTABLE_PATH.exists():
+        try:
+            from ql_controller import QLearningController
+
+            ctrl = QLearningController(cfg)
+            print("[PDDA] Contrôleur actif : QLearningController (Phase 3 — auto)")
+            return ctrl, "ql_tabular"
+        except Exception as e:
+            print(f"[PDDA] Échec du chargement QL ({e}) — tentative ML…")
+
+    if _MODEL_PATH.exists():
+        try:
+            from ml_controller import MLController
+
+            ctrl = MLController(cfg)
+            name = f"ml_{ctrl.model_name.lower()}"
+            print(f"[PDDA] Contrôleur actif : MLController ({ctrl.model_name} — auto)")
+            return ctrl, name
+        except Exception as e:
+            print(f"[PDDA] Échec du chargement ML ({e}) — bascule sur symbolique")
+
+    from rule_fuzzy_controller import RuleFuzzyController
+
+    print("[PDDA] Contrôleur actif : RuleFuzzyController (Phase 1 — fallback)")
+    return RuleFuzzyController(cfg), "rule_fuzzy_v2"
+
+
+controller, controller_id = _init_controller()
+
+# --- Analyse émotionnelle optionnelle (Phase 3+) ---
+
+_EMOTION_ENV = os.environ.get("PDDA_EMOTION", "off").lower()
+_emotion_active = False
+
+if _EMOTION_ENV == "on":
+    try:
+        from emotion_analyzer import start_emotion_analyzer, emotion_state
+
+        start_emotion_analyzer()
+        _emotion_active = True
+        print("[PDDA] Analyse émotionnelle activée (webcam en arrière-plan)")
+    except Exception as e:
+        print(f"[PDDA] Échec de l'analyse émotionnelle ({e}) — désactivée")
+else:
+    print("[PDDA] Analyse émotionnelle désactivée (PDDA_EMOTION=off)")
+
+
+# --- Routes ---
 
 
 @app.get("/health")
 def health() -> dict:
     """Vérifier que le service est opérationnel et identifier le contrôleur actif."""
-    return {"status": "ok", "controller": "rule_fuzzy_v1"}
+    result = {"status": "ok", "controller": controller_id}
+    if _emotion_active:
+        result["emotion"] = {
+            "active": emotion_state.is_active,
+            "valence": emotion_state.get_valence(),
+            "face_detected": emotion_state.face_detected,
+        }
+    return result
 
 
 @app.post("/decide", response_model=DecideResponse)
@@ -40,7 +148,7 @@ def decide(payload: DecideRequest) -> DecideResponse:
     Point d'entrée principal de la boucle de décision PDDA.
 
     Reçoit un instantané de télémétrie et les paramètres de difficulté
-    courants, calcule les nouveaux paramètres via le contrôleur hybride,
+    courants, calcule les nouveaux paramètres via le contrôleur actif,
     journalise l'événement et retourne la décision à Unity.
 
     Args:
@@ -64,22 +172,50 @@ def decide(payload: DecideRequest) -> DecideResponse:
         active_spawn_points=payload.current_difficulty.active_spawn_points,
     )
 
-    # Calculer la décision via le contrôleur hybride
+    # Calculer la décision via le contrôleur actif
     decided = controller.decide(state, current)
 
+    # Construire l'enregistrement de journal
+    log_entry = {
+        "window": payload.window_id,
+        "state": payload.state.model_dump(),
+        "before": payload.current_difficulty.model_dump(),
+        "after": {
+            "spawn_interval": decided.spawn_interval,
+            "max_active_enemies": decided.max_active_enemies,
+            "active_spawn_points": decided.active_spawn_points,
+        },
+        "source": controller_id,
+    }
+
+    # Ajouter la valence émotionnelle si l'analyseur est actif
+    if _emotion_active:
+        log_entry["valence"] = emotion_state.get_valence()
+
     # Journaliser l'événement complet (avant/après) pour la traçabilité
-    logger.log(
-        {
-            "window": payload.window_id,
-            "state": payload.state.model_dump(),
-            "before": payload.current_difficulty.model_dump(),
-            "after": {
-                "spawn_interval": decided.spawn_interval,
-                "max_active_enemies": decided.max_active_enemies,
-                "active_spawn_points": decided.active_spawn_points,
-            },
-            "source": "api",
-        }
+    logger.log(log_entry)
+
+    # --- Affichage console en temps réel pour le suivi ---
+    sigma = (
+        0.45 * min(1.0, state.damage_taken / 50.0)
+        + 0.30 * min(1.0, state.time_to_kill / 8.0)
+        + 0.25 * max(0.0, 1.0 - state.accuracy)
+    )
+    valence_str = ""
+    if _emotion_active:
+        v = emotion_state.get_valence()
+        face = "Y" if emotion_state.face_detected else "N"
+        valence_str = f" | valence={v:.2f} face={face}"
+
+    print(
+        f"[W{payload.window_id:3d}] "
+        f"acc={state.accuracy:.2f} dmg={state.damage_taken:.0f} "
+        f"ttk={state.time_to_kill:.1f} stress={sigma:.2f} | "
+        f"spawn={decided.spawn_interval:.1f}s "
+        f"enemies={decided.max_active_enemies} "
+        f"fronts={decided.active_spawn_points} "
+        f"[{controller_id}]"
+        f"{valence_str}"
     )
 
     # Construire et retourner la réponse
@@ -90,5 +226,5 @@ def decide(payload: DecideRequest) -> DecideResponse:
             max_active_enemies=decided.max_active_enemies,
             active_spawn_points=decided.active_spawn_points,
         ),
-        meta=MetaModel(controller="rule_fuzzy_v1"),
+        meta=MetaModel(controller=controller_id),
     )
