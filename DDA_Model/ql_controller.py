@@ -60,11 +60,11 @@ DEFAULT_ALPHA = 0.10        # Taux d'apprentissage
 DEFAULT_GAMMA = 0.90        # Facteur d'actualisation
 DEFAULT_EPSILON = 0.15      # Taux d'exploration (ε-greedy)
 
-# Poids de la fonction de récompense (conformes au 2ème rapport)
-W_SURVIVAL = 0.30           # w1 — récompense la survie
-W_DEATH = 0.25              # w2 — pénalise la mort
-W_ACCURACY = 0.20           # w3 — récompense l'engagement (précision)
-W_FLOW = 0.25               # w4 — pénalise l'écart au flow (|σ − 0,50|)
+# Poids de la fonction de récompense (mis à jour pour éviter le Reward Hacking)
+W_SURVIVAL = 0.20           # w1 — récompense la survie
+W_DEATH = 0.30              # w2 — pénalise la mort
+W_ACCURACY = 0.10           # w3 — récompense l'engagement (précision)
+W_FLOW = 0.50               # w4 — pénalise l'écart au flow (|σ − 0,50|) (Priorité MAX)
 
 
 # =====================================================================

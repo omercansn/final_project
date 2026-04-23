@@ -1826,59 +1826,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 684417506}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1019161473
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1019161475}
-  - component: {fileID: 1019161474}
-  m_Layer: 0
-  m_Name: PddaDebugOverlay
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1019161474
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1019161473}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 977b9413b5fbf334487880bf5861f38b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PddaDebugOverlay
-  showOnStart: 1
-  spawnSettings: {fileID: 47015332}
-  telemetryCollector: {fileID: 47015336}
-  playerHealth: {fileID: 684417509}
-  fontSize: 14
-  panelColor: {r: 0, g: 0, b: 0, a: 0.75}
-  textColor: {r: 0, g: 1, b: 0.6, a: 1}
-  warningColor: {r: 1, g: 0.4, b: 0.2, a: 1}
-  safeColor: {r: 0.3, g: 0.9, b: 0.4, a: 1}
---- !u!4 &1019161475
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1019161473}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -2.10511, y: -0, z: 9.87583}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1049949971
 GameObject:
   m_ObjectHideFlags: 0
@@ -2196,6 +2143,57 @@ MonoBehaviour:
       Wait: 1
       Time: 2
     Restrictions: 0
+--- !u!1 &1372938766
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1372938768}
+  - component: {fileID: 1372938767}
+  m_Layer: 0
+  m_Name: GameHUD
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1372938767
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1372938766}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d8a6d76e752702b409d382ae0b1d8c93, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GameHUDManager
+  playerHealth: {fileID: 684417509}
+  telemetryCollector: {fileID: 47015336}
+  spawnSettings: {fileID: 47015332}
+  accentColor: {r: 0, g: 0.85, b: 0.65, a: 1}
+  dangerColor: {r: 1, g: 0.25, b: 0.2, a: 1}
+  warningColor: {r: 1, g: 0.75, b: 0.1, a: 1}
+  panelBgColor: {r: 0.02, g: 0.02, b: 0.06, a: 0.8}
+--- !u!4 &1372938768
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1372938766}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -2.10511, y: -0, z: 9.87583}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1412451028
 GameObject:
   m_ObjectHideFlags: 0
@@ -3071,4 +3069,4 @@ SceneRoots:
   - {fileID: 2018087300}
   - {fileID: 800436608}
   - {fileID: 1226133814}
-  - {fileID: 1019161475}
+  - {fileID: 1372938768}
