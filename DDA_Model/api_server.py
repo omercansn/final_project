@@ -29,13 +29,16 @@ from api_contract import DecideRequest, DecideResponse, DecisionModel, MetaModel
 from config import PDDAConfig
 from data_logger import DataLogger
 from schemas import DifficultyParams, TelemetryWindow
+from session_db import SessionDB
 
 # --- Initialisation de l'application et des composants ---
 
-app = FastAPI(title="PDDA Local API", version="0.2.0")
+app = FastAPI(title="PDDA Local API", version="0.3.0")
 
 cfg = PDDAConfig()                     # Configuration centralisée des seuils
 logger = DataLogger()                  # Journaliseur JSONL en ajout seul
+session_db = SessionDB()               # Base de données SQLite des sessions
+_current_session_id: int | None = None # ID de la session en cours
 
 # --- Sélection du contrôleur actif ---
 
@@ -150,21 +153,24 @@ def decide(payload: DecideRequest) -> DecideResponse:
     Reçoit un instantané de télémétrie et les paramètres de difficulté
     courants, calcule les nouveaux paramètres via le contrôleur actif,
     journalise l'événement et retourne la décision à Unity.
-
-    Args:
-        payload: Corps JSON contenant l'état de télémétrie et la
-                 difficulté courante (validé par Pydantic).
-
-    Returns:
-        DecideResponse contenant les nouveaux paramètres de difficulté
-        écrêtés et les métadonnées du contrôleur.
     """
+    global _current_session_id
+
+    # Démarrer une nouvelle session si nécessaire
+    if _current_session_id is None:
+        _current_session_id = session_db.start_session(camera_on=_emotion_active)
+
     # Convertir la charge utile Pydantic en structures internes
+    current_valence = 0.5
+    if _emotion_active:
+        current_valence = emotion_state.get_valence()
+
     state = TelemetryWindow(
         accuracy=payload.state.accuracy,
         damage_taken=payload.state.damage_taken,
         time_to_kill=payload.state.time_to_kill,
         survival_time=payload.state.survival_time,
+        valence=current_valence,
     )
     current = DifficultyParams(
         spawn_interval=payload.current_difficulty.spawn_interval,
@@ -174,6 +180,14 @@ def decide(payload: DecideRequest) -> DecideResponse:
 
     # Calculer la décision via le contrôleur actif
     decided = controller.decide(state, current)
+
+    # Calculer le stress brut pour le logging
+    sigma = (
+        0.30 * (1.0 - state.valence)
+        + 0.35 * min(1.0, state.damage_taken / 50.0)
+        + 0.20 * min(1.0, state.time_to_kill / 8.0)
+        + 0.15 * max(0.0, 1.0 - state.accuracy)
+    )
 
     # Construire l'enregistrement de journal
     log_entry = {
@@ -186,21 +200,37 @@ def decide(payload: DecideRequest) -> DecideResponse:
             "active_spawn_points": decided.active_spawn_points,
         },
         "source": controller_id,
+        "stress": round(sigma, 4),
     }
 
     # Ajouter la valence émotionnelle si l'analyseur est actif
     if _emotion_active:
         log_entry["valence"] = emotion_state.get_valence()
 
+    # Ajouter les données cumulatives de session si présentes
+    if payload.session is not None:
+        log_entry["session"] = payload.session.model_dump()
+
+        # Mettre à jour la base de données SQLite
+        session_db.update_session(
+            _current_session_id,
+            windows=payload.window_id,
+            kills=payload.session.kills,
+            accuracy=payload.session.accuracy,
+            total_dmg=payload.session.damage_taken,
+            avg_ttk=payload.session.avg_ttk,
+            survival_s=payload.session.survival_time,
+            avg_stress=sigma,
+        )
+
     # Journaliser l'événement complet (avant/après) pour la traçabilité
     logger.log(log_entry)
 
-    # --- Affichage console en temps réel pour le suivi ---
-    sigma = (
-        0.45 * min(1.0, state.damage_taken / 50.0)
-        + 0.30 * min(1.0, state.time_to_kill / 8.0)
-        + 0.25 * max(0.0, 1.0 - state.accuracy)
-    )
+    # --- Affichage console en temps réel ---
+    sess_acc = ""
+    if payload.session is not None:
+        sess_acc = f" | S.acc={payload.session.accuracy:.2f} S.kills={payload.session.kills}"
+
     valence_str = ""
     if _emotion_active:
         v = emotion_state.get_valence()
@@ -215,6 +245,7 @@ def decide(payload: DecideRequest) -> DecideResponse:
         f"enemies={decided.max_active_enemies} "
         f"fronts={decided.active_spawn_points} "
         f"[{controller_id}]"
+        f"{sess_acc}"
         f"{valence_str}"
     )
 

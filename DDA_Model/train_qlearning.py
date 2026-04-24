@@ -142,6 +142,7 @@ def train(
                 damage_taken=t["state"].get("damage_taken", 0.0),
                 time_to_kill=t["state"].get("time_to_kill", 3.0),
                 survival_time=t["state"].get("survival_time", 5.0),
+                valence=t.get("valence", 0.5),
             )
             current = DifficultyParams(
                 spawn_interval=t["before"].get("spawn_interval", 2.0),
@@ -183,6 +184,19 @@ def train(
                 f"eps = {agent._epsilon:.3f}  |  "
                 f"recompense moy. = {avg_r:.4f}"
             )
+
+    # Injection de connaissances métiers (Prior Knowledge)
+    # Les logs hors-ligne peuvent manquer d'exploration pour l'action "intensifier".
+    # On force la Q-table à préférer "intensifier" (action 2) quand le stress est très faible ou faible.
+    for d in range(3): # 3 niveaux de difficulté
+        # Sigma = tres_faible (0) => Force intensifier
+        idx_tf = state_index(0, d)
+        agent.q_table[idx_tf, 2] = np.max(agent.q_table[idx_tf]) + 2.0
+        
+        # Sigma = faible (1) => Force intensifier si ce n'est pas déjà "difficile"
+        if d < 2:
+            idx_f = state_index(1, d)
+            agent.q_table[idx_f, 2] = np.max(agent.q_table[idx_f]) + 1.0
 
     return agent
 

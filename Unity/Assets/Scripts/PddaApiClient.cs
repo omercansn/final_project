@@ -52,6 +52,9 @@ public class PddaApiClient : MonoBehaviour
     /// </summary>
     private IEnumerator DecisionLoop()
     {
+        // Attendre que le serveur soit complètement prêt avant le premier envoi
+        yield return new WaitForSeconds(3f);
+
         while (true)
         {
             // Ne pas envoyer de données si la partie est terminée
@@ -130,6 +133,14 @@ public class PddaApiClient : MonoBehaviour
                 time_to_kill = Round3(snapshot.timeToKill),
                 survival_time = Round3(snapshot.survivalTime)
             },
+            session = new SessionPayload
+            {
+                accuracy = Round3(telemetryCollector.SessionAccuracy),
+                damage_taken = Round3(telemetryCollector.SessionDamageTaken),
+                avg_ttk = Round3(telemetryCollector.SessionAvgTtk),
+                kills = telemetryCollector.SessionKills,
+                survival_time = Round3(telemetryCollector.TotalSurvivalTime)
+            },
             current_difficulty = new CurrentDifficultyPayload
             {
                 spawn_interval = spawnSettings.SpawnInterval,
@@ -157,19 +168,30 @@ public class PddaApiClient : MonoBehaviour
     [Serializable]
     private class DecideRequest
     {
-        public int window_id;       // Identifiant incrémental de la fenêtre
-        public string ts;           // Horodatage UTC+03
-        public StatePayload state;  // État de télémétrie agrégé
-        public CurrentDifficultyPayload current_difficulty; // Difficulté courante
+        public int window_id;
+        public string ts;
+        public StatePayload state;
+        public SessionPayload session;
+        public CurrentDifficultyPayload current_difficulty;
     }
 
     [Serializable]
     private class StatePayload
     {
-        public float accuracy;       // Précision du joueur [0, 1]
-        public float damage_taken;   // Dégâts subis (PV)
-        public float time_to_kill;   // TTK moyen (secondes)
-        public float survival_time;  // Temps de survie (secondes)
+        public float accuracy;
+        public float damage_taken;
+        public float time_to_kill;
+        public float survival_time;
+    }
+
+    [Serializable]
+    private class SessionPayload
+    {
+        public float accuracy;
+        public float damage_taken;
+        public float avg_ttk;
+        public int kills;
+        public float survival_time;
     }
 
     [Serializable]

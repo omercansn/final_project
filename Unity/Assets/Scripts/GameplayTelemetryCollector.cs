@@ -25,6 +25,13 @@ public class GameplayTelemetryCollector : MonoBehaviour
     // Échantillons de Time To Kill collectés pendant la fenêtre
     private readonly List<float> ttkSamples = new List<float>();
 
+    // --- Compteurs cumulatifs de session (NE SE RÉINITIALISENT PAS) ---
+    private int sessionShotsFired;
+    private int sessionShotsHit;
+    private float sessionDamageTaken;
+    private int sessionKills;
+    private float sessionTtkSum;
+
     // Valeurs de repli pour maintenir la stabilité du signal
     // lorsqu'une fenêtre contient peu d'événements.
     // lastTtk = 2.5f place la composante TTK dans la zone neutre
@@ -55,6 +62,28 @@ public class GameplayTelemetryCollector : MonoBehaviour
 
     /// <summary>Temps de survie total depuis la dernière réapparition.</summary>
     public float TotalSurvivalTime => totalSurvivalTime;
+
+    // --- Propriétés cumulatives de session ---
+
+    /// <summary>Précision cumulée de la session entière [0, 1].</summary>
+    public float SessionAccuracy =>
+        sessionShotsFired > 0 ? (float)sessionShotsHit / sessionShotsFired : 0.5f;
+
+    /// <summary>Total des dégâts subis durant la session.</summary>
+    public float SessionDamageTaken => sessionDamageTaken;
+
+    /// <summary>TTK moyen cumulé de la session (secondes).</summary>
+    public float SessionAvgTtk =>
+        sessionKills > 0 ? sessionTtkSum / sessionKills : 2.5f;
+
+    /// <summary>Nombre total d'éliminations dans la session.</summary>
+    public int SessionKills => sessionKills;
+
+    /// <summary>Nombre total de tirs effectués dans la session.</summary>
+    public int SessionShotsFired => sessionShotsFired;
+
+    /// <summary>Nombre total de tirs réussis dans la session.</summary>
+    public int SessionShotsHit => sessionShotsHit;
 
     private void Awake()
     {
@@ -94,19 +123,23 @@ public class GameplayTelemetryCollector : MonoBehaviour
     public void RegisterShotFired()
     {
         shotsFired++;
+        sessionShotsFired++;
     }
 
     /// <summary>Enregistrer un tir ayant touché un ennemi.</summary>
     public void RegisterShotHit()
     {
         shotsHit++;
+        sessionShotsHit++;
     }
 
     /// <summary>Enregistrer des dégâts subis par le joueur.</summary>
     /// <param name="amount">Montant des dégâts (points de vie).</param>
     public void RegisterDamageTaken(float amount)
     {
-        damageTaken += Mathf.Max(0f, amount);
+        float clamped = Mathf.Max(0f, amount);
+        damageTaken += clamped;
+        sessionDamageTaken += clamped;
     }
 
     /// <summary>Enregistrer l'élimination d'un ennemi avec son TTK.</summary>
@@ -116,6 +149,8 @@ public class GameplayTelemetryCollector : MonoBehaviour
         if (timeToKillSeconds >= 0f)
         {
             ttkSamples.Add(timeToKillSeconds);
+            sessionKills++;
+            sessionTtkSum += timeToKillSeconds;
         }
     }
 

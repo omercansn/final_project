@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
@@ -92,6 +93,12 @@ public class GameHUDManager : MonoBehaviour
         UpdatePddaPanel();
         UpdateHealthBarSmooth();
         UpdateDeathScreen();
+
+        // Touche Echap : retour au menu
+        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            ReturnToMenu();
+        }
     }
 
     // ─────────────────────────────────────────────
@@ -118,6 +125,7 @@ public class GameHUDManager : MonoBehaviour
         BuildSurvivalTimer(canvasObj.transform);
         BuildPddaPanel(canvasObj.transform);
         BuildDeathScreen(canvasObj.transform);
+        BuildQuitButton(canvasObj.transform);
     }
 
     // ─── RÉTICULE DE VISÉE ───
@@ -531,6 +539,63 @@ public class GameHUDManager : MonoBehaviour
             c.a = alpha;
             deathRestartText.color = c;
         }
+    }
+
+    // ─── BOUTON RETOUR AU MENU ───
+
+    /// <summary>Bouton discret en haut à gauche pour quitter et arrêter le serveur.</summary>
+    private void BuildQuitButton(Transform parent)
+    {
+        GameObject btnObj = CreateUIObject("QuitButton", parent);
+        RectTransform brt = btnObj.GetComponent<RectTransform>();
+        brt.anchorMin = new Vector2(0, 1);
+        brt.anchorMax = new Vector2(0, 1);
+        brt.pivot = new Vector2(0, 1);
+        brt.anchoredPosition = new Vector2(30, -80);
+        brt.sizeDelta = new Vector2(120, 32);
+
+        Image btnBg = btnObj.AddComponent<Image>();
+        btnBg.color = panelBgColor;
+
+        Outline btnOutline = btnObj.AddComponent<Outline>();
+        btnOutline.effectColor = new Color(1f, 0.25f, 0.2f, 0.35f);
+        btnOutline.effectDistance = new Vector2(1, 1);
+
+        Button btn = btnObj.AddComponent<Button>();
+        ColorBlock cb = btn.colors;
+        cb.normalColor = panelBgColor;
+        cb.highlightedColor = new Color(1f, 0.25f, 0.2f, 0.15f);
+        cb.pressedColor = new Color(1f, 0.25f, 0.2f, 0.3f);
+        cb.fadeDuration = 0.1f;
+        btn.colors = cb;
+        btn.onClick.AddListener(ReturnToMenu);
+
+        Text btnText = CreateTextElement(btnObj.transform, "QuitLabel",
+            "ESC  MENU", 12, new Color(1f, 0.4f, 0.35f, 0.8f),
+            TextAnchor.MiddleCenter);
+        RectTransform trt = btnText.GetComponent<RectTransform>();
+        trt.anchorMin = Vector2.zero;
+        trt.anchorMax = Vector2.one;
+        trt.offsetMin = Vector2.zero;
+        trt.offsetMax = Vector2.zero;
+    }
+
+    /// <summary>Arrêter le serveur et retourner au menu principal.</summary>
+    private void ReturnToMenu()
+    {
+        // Arrêter le serveur PDDA
+        if (PddaServerLauncher.Instance != null)
+        {
+            PddaServerLauncher.Instance.StopServer();
+            Destroy(PddaServerLauncher.Instance.gameObject);
+        }
+
+        // Libérer le curseur
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        // Charger la scène du menu
+        SceneManager.LoadScene("MainMenu");
     }
 
     // ─────────────────────────────────────────────

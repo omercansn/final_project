@@ -72,17 +72,32 @@ W_FLOW = 0.50               # w4 — pénalise l'écart au flow (|σ − 0,50|) 
 # =====================================================================
 
 
-def compute_sigma(state: TelemetryWindow) -> float:
-    """Calculer le score de stress composite σ ∈ [0, 1].
+_last_smoothed_sigma = 0.5
 
-    Formule identique au RuleFuzzyController pour garantir
-    la cohérence entre les trois contrôleurs.
+def compute_sigma(state: TelemetryWindow, smoothing_factor: float = 0.6) -> float:
+    """Calculer le score de stress composite σ ∈ [0, 1] avec lissage (EMA).
+
+    Formule mise à jour : 30% Caméra + 35% Dégâts + 20% TTK + 15% Précision.
+    Le lissage (EMA) évite les sauts brusques dus à la réinitialisation
+    des fenêtres toutes les 5 secondes.
     """
-    return (
-        0.45 * min(1.0, state.damage_taken / 50.0)
-        + 0.30 * min(1.0, state.time_to_kill / 8.0)
-        + 0.25 * max(0.0, 1.0 - state.accuracy)
+    global _last_smoothed_sigma
+    
+    raw_sigma = (
+        0.30 * (1.0 - state.valence)
+        + 0.35 * min(1.0, state.damage_taken / 50.0)
+        + 0.20 * min(1.0, state.time_to_kill / 8.0)
+        + 0.15 * max(0.0, 1.0 - state.accuracy)
     )
+    
+    # Si la fenêtre est une "fenêtre fantôme" (mort), conserver l'ancien stress
+    if state.survival_time < 0.5:
+        return _last_smoothed_sigma
+        
+    # Appliquer le lissage exponentiel (EMA)
+    # 60% d'historique + 40% de nouvelle donnée
+    _last_smoothed_sigma = smoothing_factor * _last_smoothed_sigma + (1.0 - smoothing_factor) * raw_sigma
+    return _last_smoothed_sigma
 
 
 def discretize_sigma(sigma: float) -> int:

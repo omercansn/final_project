@@ -38,18 +38,37 @@ class CurrentDifficultyModel(BaseModel):
     active_spawn_points: int = Field(ge=2)
 
 
+class SessionModel(BaseModel):
+    """Données cumulatives de la session entière (ne se réinitialisent pas).
+
+    Champs:
+        accuracy: Précision cumulée de la session [0, 1].
+        damage_taken: Total des dégâts subis depuis le début (≥ 0).
+        avg_ttk: TTK moyen sur toutes les éliminations (≥ 0).
+        kills: Nombre total d'éliminations (≥ 0).
+        survival_time: Temps de survie total (≥ 0).
+    """
+    accuracy: float = Field(ge=0.0, le=1.0, default=0.5)
+    damage_taken: float = Field(ge=0.0, default=0.0)
+    avg_ttk: float = Field(ge=0.0, default=2.5)
+    kills: int = Field(ge=0, default=0)
+    survival_time: float = Field(ge=0.0, default=0.0)
+
+
 class DecideRequest(BaseModel):
     """Corps de la requête POST /decide envoyée par Unity.
 
     Champs:
         window_id: Identifiant incrémental de la fenêtre (≥ 1).
         ts: Horodatage optionnel au format UTC+03.
-        state: Télémétrie agrégée de la fenêtre.
+        state: Télémétrie agrégée de la fenêtre (5 secondes).
+        session: Données cumulatives de la session entière.
         current_difficulty: Paramètres de difficulté avant décision.
     """
     window_id: int = Field(ge=1)
     ts: str | None = None
     state: StateModel
+    session: SessionModel | None = None
     current_difficulty: CurrentDifficultyModel
 
 

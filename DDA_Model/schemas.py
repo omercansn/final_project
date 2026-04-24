@@ -24,6 +24,7 @@ class TelemetryWindow:
     damage_taken: float
     time_to_kill: float
     survival_time: float
+    valence: float = 0.5  # Kamera duygu analizi skoru (0.0=Stresli, 1.0=Rahat)
 
 
 @dataclass
