@@ -219,6 +219,14 @@ def decide(payload: DecideRequest) -> DecideResponse:
     if _current_session_id is None:
         _current_session_id = session_db.start_session(camera_on=_emotion_active)
 
+    # --- Filtrer les "Hayalet Pencereleri" (Ghost Windows) ---
+    if payload.state.survival_time < 1.0:
+        return {
+            "spawn_interval": payload.current_difficulty.spawn_interval,
+            "max_active_enemies": payload.current_difficulty.max_active_enemies,
+            "active_spawn_points": payload.current_difficulty.active_spawn_points,
+        }
+
     # Convertir la charge utile Pydantic en structures internes
     current_valence = 0.5
     if _emotion_active:
@@ -238,14 +246,26 @@ def decide(payload: DecideRequest) -> DecideResponse:
     )
 
     # Calculer la décision via le contrôleur actif
-    decided = controller.decide(state, current)
+    if hasattr(controller, 'decide'):
+        decided = controller.decide(
+            state,
+            current,
+            session_accuracy=payload.session.accuracy if payload.session else 0.5,
+            session_damage=payload.session.damage_taken if payload.session else 0.0,
+            session_avg_ttk=payload.session.avg_ttk if payload.session else 2.5,
+            session_survival=payload.session.survival_time if payload.session else 0.0,
+        )
+    else:
+        decided = controller.decide(state, current)
 
-    # Calculer le stress brut pour le logging
-    sigma = (
-        0.30 * (1.0 - state.valence)
-        + 0.35 * min(1.0, state.damage_taken / 50.0)
-        + 0.20 * min(1.0, state.time_to_kill / 8.0)
-        + 0.15 * max(0.0, 1.0 - state.accuracy)
+    # Calculer le stress hybride pour le logging
+    from ql_controller import compute_sigma
+    sigma = compute_sigma(
+        state,
+        session_accuracy=payload.session.accuracy if payload.session else 0.5,
+        session_damage=payload.session.damage_taken if payload.session else 0.0,
+        session_avg_ttk=payload.session.avg_ttk if payload.session else 2.5,
+        session_survival=payload.session.survival_time if payload.session else 0.0,
     )
 
     # Construire l'enregistrement de journal

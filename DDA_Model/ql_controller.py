@@ -74,28 +74,56 @@ W_FLOW = 0.50               # w4 — pénalise l'écart au flow (|σ − 0,50|) 
 
 _last_smoothed_sigma = 0.5
 
-def compute_sigma(state: TelemetryWindow, smoothing_factor: float = 0.6) -> float:
-    """Calculer le score de stress composite σ ∈ [0, 1] avec lissage (EMA).
+def compute_sigma(
+    state: TelemetryWindow,
+    session_accuracy: float = 0.5,
+    session_damage: float = 0.0,
+    session_avg_ttk: float = 2.5,
+    session_survival: float = 0.0,
+    smoothing_factor: float = 0.6,
+) -> float:
+    """Calculer le score de stress composite σ ∈ [0, 1] (hybride fenêtre+session).
 
-    Formule mise à jour : 30% Caméra + 35% Dégâts + 20% TTK + 15% Précision.
-    Le lissage (EMA) évite les sauts brusques dus à la réinitialisation
-    des fenêtres toutes les 5 secondes.
+    Le stress est calculé en combinant 50% données instantanées (fenêtre 5s)
+    et 50% données cumulatives (session entière). Ceci empêche la perte de
+    contexte causée par la réinitialisation des compteurs à chaque fenêtre.
+
+    Formule par composante : 30% Caméra + 35% Dégâts + 20% TTK + 15% Précision.
     """
     global _last_smoothed_sigma
-    
-    raw_sigma = (
+
+    # Si la fenêtre est une "fenêtre fantôme" (mort), conserver l'ancien stress
+    if state.survival_time < 0.5:
+        return _last_smoothed_sigma
+
+    # --- Stress instantané (fenêtre 5s) ---
+    window_sigma = (
         0.30 * (1.0 - state.valence)
         + 0.35 * min(1.0, state.damage_taken / 50.0)
         + 0.20 * min(1.0, state.time_to_kill / 8.0)
         + 0.15 * max(0.0, 1.0 - state.accuracy)
     )
-    
-    # Si la fenêtre est une "fenêtre fantôme" (mort), conserver l'ancien stress
-    if state.survival_time < 0.5:
-        return _last_smoothed_sigma
-        
+
+    # --- Stress cumulatif (session entière) ---
+    # Normaliser les dégâts cumulatifs par le temps de survie
+    # pour obtenir un taux de dégâts par seconde comparable
+    if session_survival > 1.0:
+        dmg_per_sec = session_damage / session_survival
+        session_dmg_norm = min(1.0, dmg_per_sec / 10.0)  # 10 dps = stress max
+    else:
+        session_dmg_norm = 0.0
+
+    session_sigma = (
+        0.30 * (1.0 - state.valence)
+        + 0.35 * session_dmg_norm
+        + 0.20 * min(1.0, session_avg_ttk / 8.0)
+        + 0.15 * max(0.0, 1.0 - session_accuracy)
+    )
+
+    # --- Combinaison hybride : 50% instantané + 50% cumulatif ---
+    raw_sigma = 0.50 * window_sigma + 0.50 * session_sigma
+
     # Appliquer le lissage exponentiel (EMA)
-    # 60% d'historique + 40% de nouvelle donnée
     _last_smoothed_sigma = smoothing_factor * _last_smoothed_sigma + (1.0 - smoothing_factor) * raw_sigma
     return _last_smoothed_sigma
 
@@ -345,6 +373,10 @@ class QLearningController:
         self,
         state: TelemetryWindow,
         current: DifficultyParams,
+        session_accuracy: float = 0.5,
+        session_damage: float = 0.0,
+        session_avg_ttk: float = 2.5,
+        session_survival: float = 0.0,
     ) -> DifficultyParams:
         """Prendre une décision via la politique Q-Learning.
 
@@ -359,6 +391,10 @@ class QLearningController:
         Args:
             state: Télémétrie agrégée de la fenêtre courante.
             current: Paramètres de difficulté actifs.
+            session_accuracy: Précision cumulée de la session.
+            session_damage: Dégâts cumulés de la session.
+            session_avg_ttk: TTK moyen cumulé de la session.
+            session_survival: Temps de survie total de la session.
 
         Returns:
             Paramètres de difficulté mis à jour.
@@ -367,8 +403,14 @@ class QLearningController:
         if state.survival_time < 0.5:
             return current
 
-        # Calculer σ et discrétiser l'état
-        sigma = compute_sigma(state)
+        # Calculer σ avec données hybrides (fenêtre + session)
+        sigma = compute_sigma(
+            state,
+            session_accuracy=session_accuracy,
+            session_damage=session_damage,
+            session_avg_ttk=session_avg_ttk,
+            session_survival=session_survival,
+        )
         s_idx = discretize_sigma(sigma)
         d_idx = discretize_difficulty(current, self.cfg)
         current_state = state_index(s_idx, d_idx)
@@ -382,18 +424,24 @@ class QLearningController:
         # Sélectionner l'action via la politique
         action = self._select_action(current_state)
 
-        # --- Anti-Ceiling-Lock ---
-        # Vérifier si la difficulté est au maximum (difficile) et
-        # le stress est au-dessus de la zone de flow
+        # --- Anti-Ceiling-Lock amélioré ---
         at_max_difficulty = (d_idx == N_DIFF - 1)  # "difficile"
-        stress_elevated = (sigma > 0.55)
 
-        if at_max_difficulty and stress_elevated and action == 1:  # maintenir
-            self._ceiling_hold_count += 1
-            if self._ceiling_hold_count >= self._ceiling_limit:
-                action = 0  # Forcer "alléger"
+        if at_max_difficulty:
+            if sigma > 0.65:
+                # Urgence : Le joueur est en souffrance extrême. On force l'allègement immédiat !
+                action = 0
                 self._ceiling_hold_count = 0
-                print(f"[QLearning] Anti-Ceiling-Lock déclenché (σ={sigma:.2f})")
+                print(f"[QLearning] Override d'urgence : Stress critique (σ={sigma:.2f}). Forçage à ALLEGER.")
+            elif sigma > 0.55 and action != 0:
+                # Si le stress est élevé et que l'IA ne veut pas alléger (action 1 ou 2)
+                self._ceiling_hold_count += 1
+                if self._ceiling_hold_count >= self._ceiling_limit:
+                    action = 0
+                    self._ceiling_hold_count = 0
+                    print(f"[QLearning] Anti-Ceiling-Lock déclenché après stagnation (σ={sigma:.2f}).")
+            else:
+                self._ceiling_hold_count = 0
         else:
             self._ceiling_hold_count = 0
 
