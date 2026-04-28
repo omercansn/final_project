@@ -1492,6 +1492,7 @@ GameObject:
   - component: {fileID: 684417509}
   - component: {fileID: 684417508}
   - component: {fileID: 684417507}
+  - component: {fileID: 684417510}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -1653,6 +1654,22 @@ MonoBehaviour:
   fall_threshold_y: -10
   healRate: 2
   healDelay: 5
+--- !u!114 &684417510
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 684417502}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 37973f3b721bbf749834d731f7ae2764, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemySpawnManager
+  spawnSettings: {fileID: 47015332}
+  enemyPrefab: {fileID: 226826676951020136, guid: 54ede5da92832704a9cc6c9061baad95, type: 3}
+  spawnPoints: []
+  spawnEnabled: 1
 --- !u!1 &800436607
 GameObject:
   m_ObjectHideFlags: 0

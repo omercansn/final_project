@@ -138,6 +138,12 @@ def compute_reward(
     """Calculer la récompense selon la formule du 2ème rapport.
 
     r_t = w1 · S_norm − w2 · 𝟙_mort + w3 · α − w4 · |σ − 0,50|
+         − w5 · max(0, σ − 0,60)
+
+    Le dernier terme (w5) est une pénalité supplémentaire pour
+    le stress élevé (σ > 0,60), empêchant le système de rester
+    bloqué à difficulté maximale quand le joueur est en difficulté
+    (problème de "Ceiling Lock" observé dans les logs).
 
     Args:
         state: Télémétrie de la fenêtre courante.
@@ -150,11 +156,15 @@ def compute_reward(
     # Survie normalisée sur la fenêtre de 5 secondes
     s_norm = min(1.0, state.survival_time / 5.0)
 
+    # Pénalité de bande supérieure : croit linéairement au-delà de σ=0.60
+    upper_band_penalty = max(0.0, sigma - 0.60) * 0.40
+
     reward = (
         W_SURVIVAL * s_norm
         - W_DEATH * (1.0 if is_dead else 0.0)
         + W_ACCURACY * state.accuracy
         - W_FLOW * abs(sigma - 0.50)
+        - upper_band_penalty
     )
     return reward
 
@@ -200,6 +210,13 @@ class QLearningController:
         self._epsilon = epsilon
         self._training_mode = training_mode
         self._qtable_path = qtable_path or _DEFAULT_QTABLE_PATH
+
+        # Compteur anti-Ceiling-Lock : nombre de fenêtres consécutives
+        # où le système a choisi "maintenir" alors que la difficulté
+        # est à son maximum et le stress est élevé.
+        self._ceiling_hold_count: int = 0
+        _CEILING_HOLD_LIMIT = 5  # Seuil de déclenchement
+        self._ceiling_limit = _CEILING_HOLD_LIMIT
 
         # État précédent pour la mise à jour Q
         self._prev_state_idx: int | None = None
@@ -334,6 +351,11 @@ class QLearningController:
         En mode entraînement, met à jour la Q-table à chaque appel.
         En mode inférence, utilise uniquement la politique apprise.
 
+        Inclut un mécanisme anti-Ceiling-Lock : si le système maintient
+        la difficulté maximale pendant trop de fenêtres consécutives
+        alors que le stress est élevé (σ > 0.55), l'action est
+        forcée à "alléger" pour briser le blocage.
+
         Args:
             state: Télémétrie agrégée de la fenêtre courante.
             current: Paramètres de difficulté actifs.
@@ -357,8 +379,24 @@ class QLearningController:
             reward = compute_reward(state, sigma, is_dead)
             self.update(reward, current_state)
 
-        # Sélectionner et appliquer l'action
+        # Sélectionner l'action via la politique
         action = self._select_action(current_state)
+
+        # --- Anti-Ceiling-Lock ---
+        # Vérifier si la difficulté est au maximum (difficile) et
+        # le stress est au-dessus de la zone de flow
+        at_max_difficulty = (d_idx == N_DIFF - 1)  # "difficile"
+        stress_elevated = (sigma > 0.55)
+
+        if at_max_difficulty and stress_elevated and action == 1:  # maintenir
+            self._ceiling_hold_count += 1
+            if self._ceiling_hold_count >= self._ceiling_limit:
+                action = 0  # Forcer "alléger"
+                self._ceiling_hold_count = 0
+                print(f"[QLearning] Anti-Ceiling-Lock déclenché (σ={sigma:.2f})")
+        else:
+            self._ceiling_hold_count = 0
+
         result = self._apply_action(action, current)
 
         # Mémoriser pour la prochaine mise à jour

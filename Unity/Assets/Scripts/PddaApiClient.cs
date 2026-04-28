@@ -19,6 +19,9 @@ public class PddaApiClient : MonoBehaviour
     [SerializeField] private SpawnSettingsApplier spawnSettings;
     [SerializeField] private GameplayTelemetryCollector telemetryCollector;
 
+    // Flag statique : distingue le premier lancement des restarts (morts)
+    private static bool _sessionInitialized = false;
+
     // Identifiant incrémental de la fenêtre (statique pour survivre aux rechargements)
     private static int windowId = 1;
 
@@ -40,6 +43,58 @@ public class PddaApiClient : MonoBehaviour
                 telemetryCollector.DecisionWindowSeconds;
         }
 
+        // Initialiser la session avant de démarrer la boucle
+        StartCoroutine(InitializeSession());
+    }
+
+    private IEnumerator InitializeSession()
+    {
+        // Construire l'URL avec le paramètre is_restart
+        string startUrl = decideUrl.Replace("/decide", "/start_session");
+        if (_sessionInitialized)
+        {
+            // Restart après mort : nouvelle session en BDD mais PAS de reset de difficulté
+            startUrl += "?is_restart=true";
+            Debug.Log("[PDDA] Restart détecté — conservation de la difficulté courante.");
+        }
+        else
+        {
+            Debug.Log("[PDDA] Premier lancement — identification faciale en cours...");
+        }
+        
+        using UnityWebRequest request = UnityWebRequest.Get(startUrl);
+        yield return request.SendWebRequest();
+
+        if (request.result == UnityWebRequest.Result.Success)
+        {
+            StartSessionResponse response = JsonUtility.FromJson<StartSessionResponse>(request.downloadHandler.text);
+            
+            // Appliquer la difficulté initiale UNIQUEMENT au premier lancement
+            if (!_sessionInitialized && response != null && response.initial_difficulty != null)
+            {
+                Debug.Log($"[PDDA] Joueur identifié : {response.player.name}. Configuration initiale appliquée.");
+                spawnSettings.ApplyDecision(
+                    response.initial_difficulty.spawn_interval,
+                    response.initial_difficulty.max_active_enemies,
+                    response.initial_difficulty.active_spawn_points
+                );
+            }
+        }
+        else
+        {
+            Debug.LogWarning($"[PDDA] Echec de l'initialisation de la session : {request.error}");
+        }
+
+        // Marquer la session comme initialisée (ne plus réinitialiser la difficulté)
+        _sessionInitialized = true;
+
+        // Débloquer l'apparition des ennemis une fois l'identification terminée
+        var spawner = FindFirstObjectByType<EnemySpawnManager>();
+        if (spawner != null)
+        {
+            spawner.StartSpawning();
+        }
+
         // Démarrer la boucle de décision
         StartCoroutine(DecisionLoop());
     }
@@ -52,9 +107,6 @@ public class PddaApiClient : MonoBehaviour
     /// </summary>
     private IEnumerator DecisionLoop()
     {
-        // Attendre que le serveur soit complètement prêt avant le premier envoi
-        yield return new WaitForSeconds(3f);
-
         while (true)
         {
             // Ne pas envoyer de données si la partie est terminée
@@ -215,5 +267,20 @@ public class PddaApiClient : MonoBehaviour
         public float spawn_interval;     // Nouvel intervalle d'apparition
         public int max_active_enemies;   // Nouveau plafond d'ennemis
         public int active_spawn_points;  // Nouveaux points actifs
+    }
+    [Serializable]
+    private class StartSessionResponse
+    {
+        public string status;
+        public int session_id;
+        public PlayerInfo player;
+        public DecisionPayload initial_difficulty;
+    }
+
+    [Serializable]
+    private class PlayerInfo
+    {
+        public int id;
+        public string name;
     }
 }

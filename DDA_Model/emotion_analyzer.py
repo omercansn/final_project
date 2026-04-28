@@ -51,19 +51,51 @@ class EmotionState:
     is_active: bool = False
     last_update: float = 0.0
     face_detected: bool = False
+    latest_signature: list[float] | None = field(default=None, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
-    def update(self, valence: float, face_detected: bool) -> None:
+    # Calibration baseline : moyenne neutre calculée sur les premières frames
+    _baseline_valence: float = field(default=-1.0, repr=False)
+    _baseline_samples: list = field(default_factory=list, repr=False)
+    _BASELINE_COUNT: int = field(default=10, repr=False)
+
+    def update(self, valence: float, face_detected: bool, signature: list[float] | None = None) -> None:
         """Mettre à jour l'état de manière thread-safe.
+
+        Pendant les premières _BASELINE_COUNT frames, la valence brute
+        est collectée pour établir un baseline neutre. Ensuite, la valence
+        est recalibrée par rapport à ce baseline pour élargir la plage
+        dynamique du signal.
 
         Args:
             valence: Nouveau score de valence [0, 1].
             face_detected: True si un visage a été détecté.
+            signature: Vecteur de caractéristiques faciales pour l'identification.
         """
         with self._lock:
-            self.valence = max(0.0, min(1.0, valence))
+            # Phase de calibration : collecter les premières frames
+            if len(self._baseline_samples) < self._BASELINE_COUNT:
+                if face_detected:
+                    self._baseline_samples.append(valence)
+                    if len(self._baseline_samples) == self._BASELINE_COUNT:
+                        self._baseline_valence = sum(self._baseline_samples) / len(self._baseline_samples)
+                        print(f"[EmotionAnalyzer] Baseline calibré : {self._baseline_valence:.4f}")
+                self.valence = 0.5  # Neutre pendant la calibration
+            else:
+                # Valence calibrée : delta par rapport au baseline,
+                # amplifié et recentré autour de 0.5
+                delta = valence - self._baseline_valence
+                calibrated = 0.5 + delta * 3.0  # Amplification ×3
+                self.valence = max(0.0, min(1.0, calibrated))
+
             self.face_detected = face_detected
             self.last_update = time.time()
+            if signature is not None:
+                self.latest_signature = signature.copy()
+
+    def get_latest_signature(self) -> list[float] | None:
+        with self._lock:
+            return self.latest_signature.copy() if self.latest_signature is not None else None
 
     def get_valence(self) -> float:
         """Obtenir le score de valence courant de manière thread-safe.
@@ -164,6 +196,38 @@ def _compute_valence(landmarks: list, img_h: int, img_w: int) -> float:
 
     return float(np.clip(valence, 0.0, 1.0))
 
+def _extract_face_signature(landmarks) -> list[float]:
+    """
+    Extrait une signature faciale légère basée sur les proportions géométriques.
+    Évite l'utilisation de modèles lourds comme DeepFace/TensorFlow.
+    """
+    import math
+    def get_dist(p1, p2):
+        return math.sqrt((p1.x - p2.x)**2 + (p1.y - p2.y)**2 + (p1.z - p2.z)**2)
+
+    left_eye = landmarks[33]
+    right_eye = landmarks[263]
+    nose = landmarks[1]
+    chin = landmarks[152]
+    left_cheek = landmarks[234]
+    right_cheek = landmarks[454]
+    forehead = landmarks[10]
+
+    # Distance de référence pour normaliser (largeur du visage)
+    ref_dist = get_dist(left_cheek, right_cheek)
+    if ref_dist < 0.0001:
+        return [0.0] * 6
+
+    # 6 ratios faciaux qui restent relativement constants pour une même personne
+    return [
+        get_dist(left_eye, right_eye) / ref_dist,
+        get_dist(nose, chin) / ref_dist,
+        get_dist(forehead, chin) / ref_dist,
+        get_dist(left_eye, nose) / ref_dist,
+        get_dist(right_eye, nose) / ref_dist,
+        get_dist(left_eye, chin) / ref_dist,
+    ]
+
 
 # =====================================================================
 #  3.  BOUCLE DE CAPTURE CAMÉRA (THREAD DAEMON)
@@ -223,9 +287,10 @@ def _camera_loop(
                 landmarks = results.multi_face_landmarks[0].landmark
                 h, w = frame.shape[:2]
                 valence = _compute_valence(landmarks, h, w)
-                emotion_state.update(valence, face_detected=True)
+                signature = _extract_face_signature(landmarks)
+                emotion_state.update(valence, face_detected=True, signature=signature)
             else:
-                emotion_state.update(0.5, face_detected=False)
+                emotion_state.update(0.5, face_detected=False, signature=None)
 
             # Respecter la cadence cible
             elapsed = time.time() - start
@@ -271,6 +336,76 @@ def start_emotion_analyzer(camera_index: int = 0) -> threading.Thread:
 def stop_emotion_analyzer() -> None:
     """Arrêter proprement l'analyseur d'émotion."""
     emotion_state.is_active = False
+
+
+def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int = 0) -> tuple[int | None, str]:
+    """
+    Tente d'identifier le joueur courant via la webcam (bloquant jusqu'à `timeout` secondes).
+    Utilise DeepFace pour extraire un embedding facial et le compare avec
+    les joueurs enregistrés dans la BDD.
+    
+    Args:
+        session_db: Instance de SessionDB.
+        timeout: Temps maximum d'attente pour trouver un visage.
+        camera_index: Index de la webcam.
+        
+    Returns:
+        Un tuple (player_id, player_name). Retourne (None, "Inconnu") si échec.
+    """
+    import math
+    start_time = time.time()
+    
+    print("[EmotionAnalyzer] Recherche d'un visage pour identification (via MediaPipe)...")
+
+    try:
+        while time.time() - start_time < timeout:
+            signature = emotion_state.get_latest_signature()
+            if signature is None or sum(signature) == 0.0:
+                time.sleep(0.1)
+                continue
+            
+            print("[EmotionAnalyzer] Visage capturé pour identification (Signature calculée).")
+            
+            # 1. Récupérer tous les joueurs
+            players = session_db.get_all_players()
+            
+            # 2. Trouver le plus proche (Distance Euclidienne)
+            best_match_id = None
+            best_match_name = None
+            min_dist = float('inf')
+            
+            for p in players:
+                vec2 = p["embedding"]
+                # Assurer la compatibilité si l'ancien modèle avait 128D
+                if len(vec2) != len(signature):
+                    continue
+                    
+                # Distance Euclidienne
+                dist = math.sqrt(sum((a - b)**2 for a, b in zip(signature, vec2)))
+                
+                if dist < min_dist:
+                    min_dist = dist
+                    best_match_id = p["id"]
+                    best_match_name = p["name"]
+                    
+            # Seuil pour la signature MediaPipe
+            THRESHOLD = 0.05
+            
+            if best_match_id is not None and min_dist < THRESHOLD:
+                print(f"[EmotionAnalyzer] Correspondance trouvée : {best_match_name} (dist={min_dist:.4f})")
+                return best_match_id, best_match_name
+            else:
+                # 3. Enregistrer un nouveau joueur
+                new_name = f"Player_{len(players) + 1}"
+                new_id = session_db.save_player(new_name, signature)
+                print(f"[EmotionAnalyzer] Nouveau joueur enregistré : {new_name}")
+                return new_id, new_name
+                
+    except Exception as e:
+        print(f"[EmotionAnalyzer] Erreur lors de l'identification : {e}")
+
+    print("[EmotionAnalyzer] Aucun visage trouvé ou identification échouée.")
+    return None, "Inconnu"
 
 
 # =====================================================================

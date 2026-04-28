@@ -186,17 +186,35 @@ def train(
             )
 
     # Injection de connaissances métiers (Prior Knowledge)
-    # Les logs hors-ligne peuvent manquer d'exploration pour l'action "intensifier".
-    # On force la Q-table à préférer "intensifier" (action 2) quand le stress est très faible ou faible.
-    for d in range(3): # 3 niveaux de difficulté
+    # Les logs hors-ligne peuvent manquer d'exploration dans certains
+    # états. On injecte des préférences d'actions basées sur l'expertise :
+    #
+    #   - Stress très faible/faible → intensifier (le joueur s'ennuie)
+    #   - Stress élevé/critique + difficulté haute → alléger (Ceiling Lock)
+    #
+    for d in range(3):  # 3 niveaux de difficulté
         # Sigma = tres_faible (0) => Force intensifier
         idx_tf = state_index(0, d)
         agent.q_table[idx_tf, 2] = np.max(agent.q_table[idx_tf]) + 2.0
-        
-        # Sigma = faible (1) => Force intensifier si ce n'est pas déjà "difficile"
+
+        # Sigma = faible (1) => Force intensifier si pas déjà "difficile"
         if d < 2:
             idx_f = state_index(1, d)
             agent.q_table[idx_f, 2] = np.max(agent.q_table[idx_f]) + 1.0
+
+    # --- Anti-Ceiling-Lock : forcer alléger quand stress élevé/critique
+    #     et difficulté déjà au maximum ---
+    # Sigma = eleve (3) + difficile (2) => Force alléger
+    idx_ed = state_index(3, 2)
+    agent.q_table[idx_ed, 0] = np.max(agent.q_table[idx_ed]) + 1.5
+
+    # Sigma = critique (4) + difficile (2) => Force alléger (priorité max)
+    idx_cd = state_index(4, 2)
+    agent.q_table[idx_cd, 0] = np.max(agent.q_table[idx_cd]) + 2.5
+
+    # Sigma = critique (4) + moyen (1) => Force alléger
+    idx_cm = state_index(4, 1)
+    agent.q_table[idx_cm, 0] = np.max(agent.q_table[idx_cm]) + 1.5
 
     return agent
 

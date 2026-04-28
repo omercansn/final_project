@@ -29,6 +29,7 @@ public class EnemyController : MonoBehaviour
     private NavMeshAgent agent;
     private Transform playerTarget;
     private PlayerHealth playerHealth;
+    private EnemyHealthBar healthBar;
 
     /// <summary>Événement statique déclenché à la mort d'un ennemi.</summary>
     public static event System.Action OnEnemyDied;
@@ -56,6 +57,11 @@ public class EnemyController : MonoBehaviour
         {
             Debug.LogWarning("EnemyController : Joueur introuvable (tag 'Player' requis).");
         }
+
+        // Créer la barre de vie flottante
+        GameObject hbObj = new GameObject("HealthBarController");
+        healthBar = hbObj.AddComponent<EnemyHealthBar>();
+        healthBar.Initialize(transform, maxHealth);
     }
 
     void Update()
@@ -123,6 +129,10 @@ public class EnemyController : MonoBehaviour
         if (isDead) return;
 
         currentHealth -= amount;
+
+        // Mettre à jour la barre de vie flottante
+        if (healthBar != null)
+            healthBar.UpdateHealth(currentHealth, maxHealth);
         
         if (currentHealth <= 0)
         {
@@ -138,6 +148,10 @@ public class EnemyController : MonoBehaviour
     {
         isDead = true;
         agent.isStopped = true;
+
+        // Masquer la barre de vie
+        if (healthBar != null)
+            healthBar.Hide();
         
         // Calculer le Time To Kill pour la télémétrie PDDA
         float timeToKill = Time.time - timeSpawned;

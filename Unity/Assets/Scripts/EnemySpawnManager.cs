@@ -61,8 +61,26 @@ public class EnemySpawnManager : MonoBehaviour
         }
 
         // Démarrer la boucle d'apparition si la configuration est valide
+        // et qu'aucun client PDDA n'est présent (sinon le PDDA appellera StartSpawning())
         if (spawnEnabled)
         {
+            var apiClient = FindFirstObjectByType<PddaApiClient>();
+            if (apiClient == null || !apiClient.isActiveAndEnabled)
+            {
+                spawnRoutine = StartCoroutine(SpawnLoop());
+            }
+        }
+    }
+
+    /// <summary>
+    /// Démarre la boucle d'apparition (généralement appelée par PddaApiClient
+    /// une fois l'initialisation et l'identification terminées).
+    /// </summary>
+    public void StartSpawning()
+    {
+        if (spawnRoutine == null && spawnPoints != null && spawnPoints.Count > 0)
+        {
+            spawnEnabled = true;
             spawnRoutine = StartCoroutine(SpawnLoop());
         }
     }

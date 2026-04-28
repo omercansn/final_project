@@ -145,6 +145,65 @@ def health() -> dict:
     return result
 
 
+@app.get("/start_session")
+def start_session(is_restart: bool = False) -> dict:
+    """
+    Initialiser une nouvelle session de jeu.
+    Tente de reconnaître le joueur via la caméra et ajuste la difficulté initiale.
+    
+    Si is_restart=True (mort du joueur), une nouvelle session est créée
+    mais la difficulté n'est PAS réinitialisée — le signal "keep" est
+    renvoyé pour que Unity conserve les paramètres statiques courants.
+    """
+    global _current_session_id
+    
+    player_id = None
+    player_name = "Inconnu"
+    
+    # Si la caméra est active, tenter la reconnaissance faciale
+    if _emotion_active:
+        from emotion_analyzer import identify_player_blocking
+        # Bloque jusqu'à 3 secondes pour trouver un visage
+        player_id, player_name = identify_player_blocking(session_db)
+    
+    # Créer la session en BDD
+    _current_session_id = session_db.start_session(camera_on=_emotion_active, player_id=player_id)
+    
+    # --- Cas restart (mort du joueur) : conserver la difficulté ---
+    if is_restart:
+        print(f"[PDDA] Restart détecté — difficulté conservée (session #{_current_session_id})")
+        return {
+            "status": "ok",
+            "session_id": _current_session_id,
+            "player": {"id": player_id, "name": player_name},
+            "initial_difficulty": None  # Signal : ne rien changer
+        }
+    
+    # --- Premier lancement : calculer la difficulté initiale ---
+    avg_stress = 0.5
+    if player_id is not None:
+        avg_stress = session_db.get_player_avg_stress(player_id=player_id, n=5)
+        print(f"[PDDA] Joueur reconnu : {player_name} (Stress historique: {avg_stress:.3f})")
+    
+    # Règles de difficulté initiale
+    if avg_stress < 0.35:
+        # Trop facile -> Difficile
+        diff = {"spawn_interval": 1.5, "max_active_enemies": 8, "active_spawn_points": 4}
+    elif avg_stress > 0.65:
+        # Trop difficile -> Facile
+        diff = {"spawn_interval": 3.0, "max_active_enemies": 3, "active_spawn_points": 2}
+    else:
+        # Neutre -> Moyen
+        diff = {"spawn_interval": 2.0, "max_active_enemies": 6, "active_spawn_points": 3}
+        
+    return {
+        "status": "ok",
+        "session_id": _current_session_id,
+        "player": {"id": player_id, "name": player_name},
+        "initial_difficulty": diff
+    }
+
+
 @app.post("/decide", response_model=DecideResponse)
 def decide(payload: DecideRequest) -> DecideResponse:
     """
@@ -156,7 +215,7 @@ def decide(payload: DecideRequest) -> DecideResponse:
     """
     global _current_session_id
 
-    # Démarrer une nouvelle session si nécessaire
+    # Démarrer une nouvelle session si nécessaire (fallback si /start_session n'a pas été appelé)
     if _current_session_id is None:
         _current_session_id = session_db.start_session(camera_on=_emotion_active)
 

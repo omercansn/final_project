@@ -126,6 +126,10 @@ public class GameHUDManager : MonoBehaviour
         BuildPddaPanel(canvasObj.transform);
         BuildDeathScreen(canvasObj.transform);
         BuildQuitButton(canvasObj.transform);
+
+        // Indicateurs de direction des ennemis (flèches sur les bords)
+        if (gameObject.GetComponent<EnemyDirectionIndicator>() == null)
+            gameObject.AddComponent<EnemyDirectionIndicator>();
     }
 
     // ─── RÉTICULE DE VISÉE ───
