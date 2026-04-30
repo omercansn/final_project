@@ -338,7 +338,7 @@ def stop_emotion_analyzer() -> None:
     emotion_state.is_active = False
 
 
-def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int = 0) -> tuple[int | None, str]:
+def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int = 0, nickname: str | None = None) -> tuple[int | None, str, bool]:
     """
     Tente d'identifier le joueur courant via la webcam (bloquant jusqu'à `timeout` secondes).
     Utilise DeepFace pour extraire un embedding facial et le compare avec
@@ -348,9 +348,10 @@ def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int
         session_db: Instance de SessionDB.
         timeout: Temps maximum d'attente pour trouver un visage.
         camera_index: Index de la webcam.
+        nickname: Nom fourni via l'interface Unity.
         
     Returns:
-        Un tuple (player_id, player_name). Retourne (None, "Inconnu") si échec.
+        Un tuple (player_id, player_name, is_new). Retourne (None, "Inconnu", False) si échec.
     """
     import math
     start_time = time.time()
@@ -393,19 +394,19 @@ def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int
             
             if best_match_id is not None and min_dist < THRESHOLD:
                 print(f"[EmotionAnalyzer] Correspondance trouvée : {best_match_name} (dist={min_dist:.4f})")
-                return best_match_id, best_match_name
+                return best_match_id, best_match_name, False
             else:
                 # 3. Enregistrer un nouveau joueur
-                new_name = f"Player_{len(players) + 1}"
+                new_name = nickname if nickname else f"Player_{len(players) + 1}"
                 new_id = session_db.save_player(new_name, signature)
                 print(f"[EmotionAnalyzer] Nouveau joueur enregistré : {new_name}")
-                return new_id, new_name
+                return new_id, new_name, True
                 
     except Exception as e:
         print(f"[EmotionAnalyzer] Erreur lors de l'identification : {e}")
 
     print("[EmotionAnalyzer] Aucun visage trouvé ou identification échouée.")
-    return None, "Inconnu"
+    return None, "Inconnu", False
 
 
 # =====================================================================

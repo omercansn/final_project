@@ -38,9 +38,16 @@ public class MainMenuManager : MonoBehaviour
     private Text _statusText;
     private Text _consentText;
     private GameObject _buttonContainer;
-    private Button _btnCamera;
-    private Button _btnNoCamera;
+    private Button _btnPlay;
     private Button _btnQuit;
+    
+    // ─── Toggles Paramètres DDA ───
+    private Toggle _tglCamera;
+    private Toggle _tglAccuracy;
+    private Toggle _tglDamage;
+    private Toggle _tglTTK;
+    private InputField _inputNickname;
+    
     private bool _isLoading = false;
 
     // ─────────────────────────────────────────────
@@ -149,30 +156,77 @@ public class MainMenuManager : MonoBehaviour
         lrt.offsetMax = Vector2.zero;
     }
 
-    // ─── BOUTONS ───
+    // ─── BOUTONS ET TOGGLES ───
 
     private void BuildButtons(Transform parent)
     {
         _buttonContainer = CreateUIObj("ButtonContainer", parent);
         RectTransform crt = _buttonContainer.GetComponent<RectTransform>();
-        crt.anchorMin = new Vector2(0.3f, 0.28f);
-        crt.anchorMax = new Vector2(0.7f, 0.62f);
+        crt.anchorMin = new Vector2(0.3f, 0.23f);
+        crt.anchorMax = new Vector2(0.7f, 0.65f);
         crt.offsetMin = Vector2.zero;
         crt.offsetMax = Vector2.zero;
 
-        // Bouton 1 : Jouer avec caméra
-        _btnCamera = CreateButton(_buttonContainer.transform, "BtnCamera",
-            "▶  JOUER  ( Caméra activée )", _accentColor, 0.72f, 0.92f);
-        _btnCamera.onClick.AddListener(OnPlayWithCamera);
+        // --- Nickname Input ---
+        string defaultNick = PlayerPrefs.GetString("PlayerNickname", "");
+        
+        GameObject nickPanel = CreateUIObj("NickPanel", _buttonContainer.transform);
+        RectTransform nRt = nickPanel.GetComponent<RectTransform>();
+        nRt.anchorMin = new Vector2(0.05f, 0.85f);
+        nRt.anchorMax = new Vector2(0.95f, 0.98f);
+        nRt.offsetMin = Vector2.zero;
+        nRt.offsetMax = Vector2.zero;
+        
+        Image nickBg = nickPanel.AddComponent<Image>();
+        nickBg.color = _panelBg;
 
-        // Bouton 2 : Jouer sans caméra
-        _btnNoCamera = CreateButton(_buttonContainer.transform, "BtnNoCamera",
-            "▶  JOUER  ( Sans caméra )", _accentDim, 0.48f, 0.68f);
-        _btnNoCamera.onClick.AddListener(OnPlayWithoutCamera);
+        _inputNickname = nickPanel.AddComponent<InputField>();
+        _inputNickname.targetGraphic = nickBg;
+        
+        Text nickText = CreateText(nickPanel.transform, "NickText", "", 18, _textColor, TextAnchor.MiddleLeft);
+        RectTransform ntRt = nickText.GetComponent<RectTransform>();
+        ntRt.anchorMin = Vector2.zero; ntRt.anchorMax = Vector2.one;
+        ntRt.offsetMin = new Vector2(15, 0); ntRt.offsetMax = new Vector2(-15, 0);
+        
+        Text nickPlaceholder = CreateText(nickPanel.transform, "NickPlaceholder", "Entrez un Nickname... (Optionnel)", 18, _subtitleColor, TextAnchor.MiddleLeft);
+        RectTransform npRt = nickPlaceholder.GetComponent<RectTransform>();
+        npRt.anchorMin = Vector2.zero; npRt.anchorMax = Vector2.one;
+        npRt.offsetMin = new Vector2(15, 0); npRt.offsetMax = new Vector2(-15, 0);
+        
+        _inputNickname.textComponent = nickText;
+        _inputNickname.placeholder = nickPlaceholder;
+        _inputNickname.text = defaultNick;
 
-        // Bouton 3 : Quitter
+        // --- Panel des Toggles ---
+        GameObject togglesPanel = CreateUIObj("TogglesPanel", _buttonContainer.transform);
+        RectTransform tpRt = togglesPanel.GetComponent<RectTransform>();
+        tpRt.anchorMin = new Vector2(0.05f, 0.40f);
+        tpRt.anchorMax = new Vector2(0.95f, 0.82f);
+        tpRt.offsetMin = Vector2.zero;
+        tpRt.offsetMax = Vector2.zero;
+
+        // Texte d'en-tête pour les paramètres
+        Text paramTitle = CreateText(togglesPanel.transform, "ParamTitle", "ACTIVER LES PARAMÈTRES POUR LE DDA :", 16, _accentColor, TextAnchor.MiddleLeft);
+        RectTransform ptRt = paramTitle.GetComponent<RectTransform>();
+        ptRt.anchorMin = new Vector2(0f, 0.8f);
+        ptRt.anchorMax = new Vector2(1f, 1f);
+        ptRt.offsetMin = new Vector2(10, 0);
+        ptRt.offsetMax = Vector2.zero;
+
+        // Toggles
+        _tglCamera = CreateToggle(togglesPanel.transform, "TglCamera", "Analyse Faciale (Caméra / Valence)", 0.6f);
+        _tglAccuracy = CreateToggle(togglesPanel.transform, "TglAccuracy", "Précision (Accuracy)", 0.4f);
+        _tglDamage = CreateToggle(togglesPanel.transform, "TglDamage", "Dégâts subis (Damage)", 0.2f);
+        _tglTTK = CreateToggle(togglesPanel.transform, "TglTTK", "Style de jeu (Time-To-Kill)", 0.0f);
+
+        // Bouton 1 : Jouer
+        _btnPlay = CreateButton(_buttonContainer.transform, "BtnPlay",
+            "▶  JOUER", _accentColor, 0.18f, 0.35f);
+        _btnPlay.onClick.AddListener(OnPlayClicked);
+
+        // Bouton 2 : Quitter
         _btnQuit = CreateButton(_buttonContainer.transform, "BtnQuit",
-            "✕  QUITTER", _dangerColor, 0.12f, 0.32f);
+            "✕  QUITTER", _dangerColor, 0.02f, 0.15f);
         _btnQuit.onClick.AddListener(OnQuit);
     }
 
@@ -237,16 +291,22 @@ public class MainMenuManager : MonoBehaviour
     //  ÉVÉNEMENTS DES BOUTONS
     // ─────────────────────────────────────────────
 
-    private void OnPlayWithCamera()
+    private void OnPlayClicked()
     {
         if (_isLoading) return;
-        StartGame(withCamera: true);
-    }
 
-    private void OnPlayWithoutCamera()
-    {
-        if (_isLoading) return;
-        StartGame(withCamera: false);
+        if (_inputNickname != null && !string.IsNullOrEmpty(_inputNickname.text))
+        {
+            PlayerPrefs.SetString("PlayerNickname", _inputNickname.text);
+            PlayerPrefs.SetString("TempNickname", _inputNickname.text);
+        }
+        else 
+        {
+            PlayerPrefs.DeleteKey("TempNickname");
+        }
+        PlayerPrefs.Save();
+
+        StartGame(_tglCamera.isOn, _tglAccuracy.isOn, _tglDamage.isOn, _tglTTK.isOn);
     }
 
     private void OnQuit()
@@ -262,7 +322,7 @@ public class MainMenuManager : MonoBehaviour
     //  DÉMARRAGE DU JEU
     // ─────────────────────────────────────────────
 
-    private void StartGame(bool withCamera)
+    private void StartGame(bool withCamera, bool withAccuracy, bool withDamage, bool withTTK)
     {
         _isLoading = true;
         SetButtonsInteractable(false);
@@ -277,7 +337,7 @@ public class MainMenuManager : MonoBehaviour
         launcher.OnServerError += OnServerStartError;
 
         // Lancer le serveur
-        launcher.StartServer(withCamera);
+        launcher.StartServer(withCamera, withAccuracy, withDamage, withTTK);
     }
 
     private void OnServerReady()
@@ -322,12 +382,64 @@ public class MainMenuManager : MonoBehaviour
 
     private void SetButtonsInteractable(bool interactable)
     {
-        if (_btnCamera != null) _btnCamera.interactable = interactable;
-        if (_btnNoCamera != null) _btnNoCamera.interactable = interactable;
+        if (_btnPlay != null) _btnPlay.interactable = interactable;
         if (_btnQuit != null) _btnQuit.interactable = interactable;
+        if (_tglCamera != null) _tglCamera.interactable = interactable;
+        if (_tglAccuracy != null) _tglAccuracy.interactable = interactable;
+        if (_tglDamage != null) _tglDamage.interactable = interactable;
+        if (_tglTTK != null) _tglTTK.interactable = interactable;
     }
 
     // ─── FABRIQUE UI ───
+
+    private Toggle CreateToggle(Transform parent, string name, string label, float anchorY)
+    {
+        GameObject toggleObj = CreateUIObj(name, parent);
+        RectTransform rt = toggleObj.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.1f, anchorY);
+        rt.anchorMax = new Vector2(0.9f, anchorY + 0.15f);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+
+        Toggle toggle = toggleObj.AddComponent<Toggle>();
+        toggle.isOn = true; // Default ON
+
+        // Background
+        GameObject bgObj = CreateUIObj("Background", toggleObj.transform);
+        Image bgImg = bgObj.AddComponent<Image>();
+        bgImg.color = new Color(_panelBg.r, _panelBg.g, _panelBg.b, 1f);
+        RectTransform bgRt = bgObj.GetComponent<RectTransform>();
+        bgRt.anchorMin = new Vector2(0f, 0.2f);
+        bgRt.anchorMax = new Vector2(0f, 0.8f);
+        bgRt.sizeDelta = new Vector2(24, 0); // width=24
+        bgRt.anchoredPosition = new Vector2(12, 0);
+
+        Outline outline = bgObj.AddComponent<Outline>();
+        outline.effectColor = new Color(_accentDim.r, _accentDim.g, _accentDim.b, 0.5f);
+
+        // Checkmark
+        GameObject checkObj = CreateUIObj("Checkmark", bgObj.transform);
+        Image checkImg = checkObj.AddComponent<Image>();
+        checkImg.color = _accentColor;
+        RectTransform checkRt = checkObj.GetComponent<RectTransform>();
+        checkRt.anchorMin = new Vector2(0.2f, 0.2f);
+        checkRt.anchorMax = new Vector2(0.8f, 0.8f);
+        checkRt.offsetMin = Vector2.zero;
+        checkRt.offsetMax = Vector2.zero;
+
+        toggle.targetGraphic = bgImg;
+        toggle.graphic = checkImg;
+
+        // Label
+        Text txt = CreateText(toggleObj.transform, "Label", label, 16, _textColor, TextAnchor.MiddleLeft);
+        RectTransform txtRt = txt.GetComponent<RectTransform>();
+        txtRt.anchorMin = new Vector2(0f, 0f);
+        txtRt.anchorMax = new Vector2(1f, 1f);
+        txtRt.offsetMin = new Vector2(40, 0);
+        txtRt.offsetMax = Vector2.zero;
+
+        return toggle;
+    }
 
     private GameObject CreateUIObj(string name, Transform parent)
     {

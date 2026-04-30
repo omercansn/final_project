@@ -62,17 +62,15 @@ class RuleFuzzyController:
             Paramètres de difficulté mis à jour et écrêtés.
         """
         # --- Garde : fenêtre fantôme (mort du joueur) ---
-        # Si le temps de survie est quasi nul, la fenêtre provient d'un
-        # instant où le joueur était mort. Retourner les paramètres
-        # inchangés pour éviter un ajustement erroné de la difficulté.
-        if state.survival_time < 0.5:
-            return current
-
-        # Calcul du score de stress composite (plus élevé = joueur en difficulté)
-        stress = 0.0
-        stress += min(1.0, state.damage_taken / 50.0) * 0.45   # Dégâts reçus
-        stress += min(1.0, state.time_to_kill / 8.0) * 0.30    # Lenteur d'élimination
-        stress += max(0.0, 1.0 - state.accuracy) * 0.25        # Manque de précision
+        # 2. Ölüm Override Mantığı:
+        # Eğer oyuncu öldüyse survival_time < 4.5 demektir.
+        # Bu durumda stresi otomatik 1.0 çıkartıp, zorluğun anında düşmesini tetikliyoruz.
+        if state.survival_time < 4.5:
+            stress = 1.0
+        else:
+            # Calcul du score de stress composite (plus élevé = joueur en difficulté)
+            # Adaptatif selon l'interface de Unity (toggles)
+            stress = PDDAConfig.get_dynamic_sigma(state, 0.0, 0.45, 0.30, 0.25)
 
         # Déterminer la direction et l'amplitude d'ajustement
         if stress > 0.80:

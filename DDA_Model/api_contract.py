@@ -82,6 +82,11 @@ class DecisionModel(BaseModel):
 class MetaModel(BaseModel):
     """Métadonnées de la décision (identification du contrôleur actif)."""
     controller: str
+    sigma: float | None = None
+    state_idx: int | None = None
+    action: str | None = None
+    reward: float | None = None
+    diff_idx: int | None = None
 
 
 class DecideResponse(BaseModel):

@@ -25,6 +25,8 @@ public class PddaApiClient : MonoBehaviour
     // Identifiant incrémental de la fenêtre (statique pour survivre aux rechargements)
     private static int windowId = 1;
 
+    public static MetaPayload LastMeta { get; private set; }
+
     private void Start()
     {
         // Vérifier que les références obligatoires sont assignées
@@ -60,6 +62,11 @@ public class PddaApiClient : MonoBehaviour
         else
         {
             Debug.Log("[PDDA] Premier lancement — identification faciale en cours...");
+            string nickname = PlayerPrefs.GetString("TempNickname", "");
+            if (!string.IsNullOrEmpty(nickname))
+            {
+                startUrl += $"?nickname={UnityEngine.Networking.UnityWebRequest.EscapeURL(nickname)}";
+            }
         }
         
         using UnityWebRequest request = UnityWebRequest.Get(startUrl);
@@ -162,6 +169,11 @@ public class PddaApiClient : MonoBehaviour
             response.decision.active_spawn_points
         );
 
+        if (response.meta != null)
+        {
+            LastMeta = response.meta;
+        }
+
         windowId++;
     }
 
@@ -255,14 +267,26 @@ public class PddaApiClient : MonoBehaviour
     }
 
     [Serializable]
-    private class DecideResponse
+    public class MetaPayload
     {
-        public int window_id;            // Miroir de la requête (corrélation)
-        public DecisionPayload decision; // Nouveaux paramètres décidés
+        public string controller;
+        public float sigma;
+        public int state_idx;
+        public string action;
+        public float reward;
+        public int diff_idx;
     }
 
     [Serializable]
-    private class DecisionPayload
+    public class DecideResponse
+    {
+        public int window_id;            // Miroir de la requête (corrélation)
+        public DecisionPayload decision; // Nouveaux paramètres décidés
+        public MetaPayload meta;         // <--- METADONNEES
+    }
+
+    [Serializable]
+    public class DecisionPayload
     {
         public float spawn_interval;     // Nouvel intervalle d'apparition
         public int max_active_enemies;   // Nouveau plafond d'ennemis

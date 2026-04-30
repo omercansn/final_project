@@ -52,11 +52,12 @@ public class HUDQuitButton : MonoBehaviour
 
     private void Update()
     {
-        if (UnityEngine.InputSystem.Keyboard.current != null && 
-            UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
-            ReturnToMenu();
-        }
+        // Şimdilik ESC ile ana menüye dönmeyi iptal ettik
+        // if (UnityEngine.InputSystem.Keyboard.current != null && 
+        //     UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
+        // {
+        //     ReturnToMenu();
+        // }
     }
 
     private void ReturnToMenu()

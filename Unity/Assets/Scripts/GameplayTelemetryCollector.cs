@@ -19,18 +19,16 @@ public class GameplayTelemetryCollector : MonoBehaviour
     private int shotsHit;
     private float damageTaken;
     private float aliveSecondsInWindow;
-    private float totalSurvivalTime;
     private bool playerAlive = true;
-
-    // Échantillons de Time To Kill collectés pendant la fenêtre
     private readonly List<float> ttkSamples = new List<float>();
-
-    // --- Compteurs cumulatifs de session (NE SE RÉINITIALISENT PAS) ---
-    private int sessionShotsFired;
-    private int sessionShotsHit;
-    private float sessionDamageTaken;
-    private int sessionKills;
-    private float sessionTtkSum;
+    
+    // --- Compteurs cumulatifs de session (STATIQUES - NE SE RÉINITIALISENT PAS À LA MORT) ---
+    private static int sessionShotsFired = 0;
+    private static int sessionShotsHit = 0;
+    private static float sessionDamageTaken = 0f;
+    private static int sessionKills = 0;
+    private static float sessionTtkSum = 0f;
+    private static float totalSurvivalTime = 0f;
 
     // Valeurs de repli pour maintenir la stabilité du signal
     // lorsqu'une fenêtre contient peu d'événements.
@@ -169,7 +167,6 @@ public class GameplayTelemetryCollector : MonoBehaviour
         if (!isAlive)
         {
             ResetWindowCounters();
-            totalSurvivalTime = 0f;
         }
     }
 

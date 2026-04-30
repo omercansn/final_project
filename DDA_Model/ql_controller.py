@@ -74,56 +74,26 @@ W_FLOW = 0.50               # w4 — pénalise l'écart au flow (|σ − 0,50|) 
 
 _last_smoothed_sigma = 0.5
 
-def compute_sigma(
-    state: TelemetryWindow,
-    session_accuracy: float = 0.5,
-    session_damage: float = 0.0,
-    session_avg_ttk: float = 2.5,
-    session_survival: float = 0.0,
-    smoothing_factor: float = 0.6,
-) -> float:
-    """Calculer le score de stress composite σ ∈ [0, 1] (hybride fenêtre+session).
+def compute_sigma(state: TelemetryWindow, smoothing_factor: float = 0.6) -> float:
+    """Calculer le score de stress composite σ ∈ [0, 1] avec lissage (EMA).
 
-    Le stress est calculé en combinant 50% données instantanées (fenêtre 5s)
-    et 50% données cumulatives (session entière). Ceci empêche la perte de
-    contexte causée par la réinitialisation des compteurs à chaque fenêtre.
-
-    Formule par composante : 30% Caméra + 35% Dégâts + 20% TTK + 15% Précision.
+    Utilise les poids dynamiques configurés via l'interface Unity.
+    Le lissage (EMA) évite les sauts brusques dus à la réinitialisation
+    des fenêtres toutes les 5 secondes.
     """
     global _last_smoothed_sigma
-
-    # Si la fenêtre est une "fenêtre fantôme" (mort), conserver l'ancien stress
-    if state.survival_time < 0.5:
-        return _last_smoothed_sigma
-
-    # --- Stress instantané (fenêtre 5s) ---
-    window_sigma = (
-        0.30 * (1.0 - state.valence)
-        + 0.35 * min(1.0, state.damage_taken / 50.0)
-        + 0.20 * min(1.0, state.time_to_kill / 8.0)
-        + 0.15 * max(0.0, 1.0 - state.accuracy)
-    )
-
-    # --- Stress cumulatif (session entière) ---
-    # Normaliser les dégâts cumulatifs par le temps de survie
-    # pour obtenir un taux de dégâts par seconde comparable
-    if session_survival > 1.0:
-        dmg_per_sec = session_damage / session_survival
-        session_dmg_norm = min(1.0, dmg_per_sec / 10.0)  # 10 dps = stress max
-    else:
-        session_dmg_norm = 0.0
-
-    session_sigma = (
-        0.30 * (1.0 - state.valence)
-        + 0.35 * session_dmg_norm
-        + 0.20 * min(1.0, session_avg_ttk / 8.0)
-        + 0.15 * max(0.0, 1.0 - session_accuracy)
-    )
-
-    # --- Combinaison hybride : 50% instantané + 50% cumulatif ---
-    raw_sigma = 0.50 * window_sigma + 0.50 * session_sigma
-
+    
+    raw_sigma = PDDAConfig.get_dynamic_sigma(state, 0.30, 0.35, 0.20, 0.15)
+    
+    # 2. Ölüm Durumu Override
+    # Eğer oyuncu öldüyse survival_time 4.5'ten düşüktür/0'a yakındır.
+    # O anda zorluğun anında azalması için Stresi 1.0 (Kritik/Max Stres) yapalım.
+    if state.survival_time < 4.5:
+        _last_smoothed_sigma = 1.0
+        return 1.0
+        
     # Appliquer le lissage exponentiel (EMA)
+    # 60% d'historique + 40% de nouvelle donnée
     _last_smoothed_sigma = smoothing_factor * _last_smoothed_sigma + (1.0 - smoothing_factor) * raw_sigma
     return _last_smoothed_sigma
 
@@ -140,10 +110,11 @@ def discretize_difficulty(current: DifficultyParams, cfg: PDDAConfig) -> int:
     """Convertir la difficulté courante en indice discret [0, 2].
 
     La normalisation est basée sur le spawn_interval :
-        0.0 = difficulté max (spawn rapide)
-        1.0 = difficulté min (spawn lent)
+        0.0 = difficulté min (spawn lent)
+        1.0 = difficulté max (spawn rapide)
     """
-    norm = (current.spawn_interval - cfg.min_spawn_interval) / (
+    # 1.0'dan çıkararak sistemi tersine çeviriyoruz ki hızlı spawn = yüksek zorluk!
+    norm = 1.0 - (current.spawn_interval - cfg.min_spawn_interval) / (
         cfg.max_spawn_interval - cfg.min_spawn_interval + 1e-9
     )
     norm = max(0.0, min(1.0, norm))
@@ -296,7 +267,7 @@ class QLearningController:
         """Sélectionner une action par politique ε-greedy.
 
         En mode entraînement : exploration aléatoire avec probabilité ε.
-        En mode inférence : toujours l'action gloutonne (greedy).
+        En mode inférence : très faible exploration pour éviter les blocages.
 
         Args:
             state_idx: Indice de l'état courant [0, 14].
@@ -304,8 +275,13 @@ class QLearningController:
         Returns:
             Indice de l'action sélectionnée [0, 2].
         """
-        if self._training_mode and np.random.random() < self._epsilon:
-            return np.random.randint(N_ACTIONS)
+        if self._training_mode:
+            if np.random.random() < self._epsilon:
+                return np.random.randint(N_ACTIONS)
+        else:
+            # Oyuncuyu kısır döngüden (Stuck Lock) kurtaracak kalıcı %5 ihtimallik break
+            if np.random.random() < 0.05:
+                return np.random.randint(N_ACTIONS)
         return int(np.argmax(self.q_table[state_idx]))
 
     def _apply_action(
@@ -373,10 +349,6 @@ class QLearningController:
         self,
         state: TelemetryWindow,
         current: DifficultyParams,
-        session_accuracy: float = 0.5,
-        session_damage: float = 0.0,
-        session_avg_ttk: float = 2.5,
-        session_survival: float = 0.0,
     ) -> DifficultyParams:
         """Prendre une décision via la politique Q-Learning.
 
@@ -391,10 +363,6 @@ class QLearningController:
         Args:
             state: Télémétrie agrégée de la fenêtre courante.
             current: Paramètres de difficulté actifs.
-            session_accuracy: Précision cumulée de la session.
-            session_damage: Dégâts cumulés de la session.
-            session_avg_ttk: TTK moyen cumulé de la session.
-            session_survival: Temps de survie total de la session.
 
         Returns:
             Paramètres de difficulté mis à jour.
@@ -403,14 +371,8 @@ class QLearningController:
         if state.survival_time < 0.5:
             return current
 
-        # Calculer σ avec données hybrides (fenêtre + session)
-        sigma = compute_sigma(
-            state,
-            session_accuracy=session_accuracy,
-            session_damage=session_damage,
-            session_avg_ttk=session_avg_ttk,
-            session_survival=session_survival,
-        )
+        # Calculer σ et discrétiser l'état
+        sigma = compute_sigma(state)
         s_idx = discretize_sigma(sigma)
         d_idx = discretize_difficulty(current, self.cfg)
         current_state = state_index(s_idx, d_idx)
@@ -450,5 +412,13 @@ class QLearningController:
         # Mémoriser pour la prochaine mise à jour
         self._prev_state_idx = current_state
         self._prev_action = action
+
+        self.last_decision_info = {
+            "sigma": round(sigma, 3),
+            "state_idx": current_state,
+            "action": ACTIONS[action],
+            "reward": round(reward, 3) if 'reward' in locals() else None,
+            "diff_idx": d_idx
+        }
 
         return result

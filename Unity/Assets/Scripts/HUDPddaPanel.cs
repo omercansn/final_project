@@ -23,8 +23,8 @@ public class HUDPddaPanel : MonoBehaviour
         dangerColor = danger;
         warningColor = warning;
 
-        float panelWidth = 300f;
-        float panelHeight = 170f;
+        float panelWidth = 350f;
+        float panelHeight = 220f;
 
         GameObject container = new GameObject("PDDA_Panel", typeof(RectTransform));
         container.transform.SetParent(parent, false);
@@ -60,8 +60,8 @@ public class HUDPddaPanel : MonoBehaviour
         yPos -= 6;
 
         pddaBodyText = CreateTextElement(container.transform, "Body", "...", 11, new Color(0.8f, 0.85f, 0.9f, 1f), TextAnchor.UpperLeft);
-        SetAnchored(pddaBodyText, 12, yPos, panelWidth - 24, lineH * 3);
-        yPos -= lineH * 3 + 4;
+        SetAnchored(pddaBodyText, 12, yPos, panelWidth - 24, lineH * 5);
+        yPos -= lineH * 5 + 4;
 
         stressLabelText = CreateTextElement(container.transform, "StressLabel", "STRESS: 0.000 [---]", 12, accentColor, TextAnchor.MiddleLeft);
         SetAnchored(stressLabelText, 12, yPos, panelWidth - 24, lineH);
@@ -92,18 +92,12 @@ public class HUDPddaPanel : MonoBehaviour
     {
         if (pddaBodyText == null) return;
 
-        float acc = 0.5f, dmg = 0f, ttk = 2.5f, dps = 0f;
+        float acc = 0.5f, dmg = 0f, ttk = 2.5f;
         if (telemetryCollector != null)
         {
-            acc = telemetryCollector.SessionAccuracy;
-            dmg = telemetryCollector.SessionDamageTaken;
-            ttk = telemetryCollector.SessionAvgTtk;
-            
-            float survival = telemetryCollector.TotalSurvivalTime;
-            if (survival > 1f)
-            {
-                dps = dmg / survival;
-            }
+            acc = telemetryCollector.CurrentAccuracy;
+            dmg = telemetryCollector.CurrentDamageTaken;
+            ttk = telemetryCollector.CurrentTimeToKill;
         }
 
         float spawnInt = 2f;
@@ -115,10 +109,23 @@ public class HUDPddaPanel : MonoBehaviour
             fronts = spawnSettings.ActiveSpawnPoints;
         }
 
-        // Stress cumulatif basé sur la session (DPS, TTK Moyen, Précision cumulée)
-        float sigma = 0.45f * Mathf.Min(1f, dps / 10f)
-                    + 0.30f * Mathf.Min(1f, ttk / 8f)
-                    + 0.25f * Mathf.Max(0f, 1f - acc);
+        // Recuperer la metadata du backend DDA
+        string metaInfo = "Waitting for backend...";
+        var meta = PddaApiClient.LastMeta;
+        if (meta != null)
+        {
+            bool isCalib = meta.controller == "calibration";
+            metaInfo = $"Q-State: {meta.state_idx} | Diff_Idx: {meta.diff_idx}\n" +
+                       $"Rew: {meta.reward:F2} | Act: {meta.action}\n" +
+                       $"B-Sigma: {meta.sigma:F3} | Mode: " + (isCalib ? "CALIB" : meta.controller);
+        }
+
+        // Stress instantané basé sur la fenêtre glissante
+        // HUD ağırlıklarını güncelleyerek Backend ile senkronize ediyoruz
+        // (Hasara ağırlık veriyoruz: %50 Dmg, %28.5 TTK, %21.5 Acc)
+        float sigma = meta != null ? meta.sigma : 0.50f * Mathf.Min(1f, dmg / 50f)
+                    + 0.285f * Mathf.Min(1f, ttk / 8f)
+                    + 0.215f * Mathf.Max(0f, 1f - acc);
 
         string zone;
         Color zoneColor;
@@ -127,7 +134,9 @@ public class HUDPddaPanel : MonoBehaviour
         else if (sigma > 0.35f) { zone = "NEUTRE";   zoneColor = accentColor; }
         else                    { zone = "FAIBLE";   zoneColor = warningColor; }
 
-        pddaBodyText.text = $"Accuracy: {acc:F2}    Damage: {dmg:F0}\nTTK: {ttk:F1}s\nSpawn: {spawnInt:F1}s  Enemies: {enemies}  Fronts: {fronts}";
+        pddaBodyText.text = $"Acc: {acc:F2} | Dmg: {dmg:F0} | TTK: {ttk:F1}s\n" +
+                            $"Spawn: {spawnInt:F1}s | Enemies: {enemies} | Fronts: {fronts}\n" +
+                            $"---\n{metaInfo}";
 
         if (stressLabelText != null)
         {

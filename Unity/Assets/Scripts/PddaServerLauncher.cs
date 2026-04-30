@@ -62,10 +62,9 @@ public class PddaServerLauncher : MonoBehaviour
     // ─────────────────────────────────────────────
 
     /// <summary>
-    /// Démarrer le serveur PDDA avec ou sans analyse émotionnelle.
+    /// Démarrer le serveur PDDA avec les paramètres sélectionnés.
     /// </summary>
-    /// <param name="withCamera">Active la webcam pour l'analyse faciale.</param>
-    public void StartServer(bool withCamera)
+    public void StartServer(bool withCamera, bool withAccuracy, bool withDamage, bool withTTK)
     {
         if (Status == ServerStatus.Running || Status == ServerStatus.Starting)
         {
@@ -78,7 +77,6 @@ public class PddaServerLauncher : MonoBehaviour
         StatusMessage = "Démarrage du serveur PDDA...";
 
         // Trouver le chemin du dossier DDA_Model
-        // Application.dataPath = .../final_project/Unity/Assets
         string dda_path = Path.GetFullPath(
             Path.Combine(Application.dataPath, "..", "..", "DDA_Model"));
 
@@ -106,6 +104,9 @@ public class PddaServerLauncher : MonoBehaviour
             // Variables d'environnement PDDA
             psi.EnvironmentVariables["PDDA_CONTROLLER"] = "ql";
             psi.EnvironmentVariables["PDDA_EMOTION"] = emotionFlag;
+            psi.EnvironmentVariables["PDDA_USE_ACCURACY"] = withAccuracy ? "on" : "off";
+            psi.EnvironmentVariables["PDDA_USE_DAMAGE"] = withDamage ? "on" : "off";
+            psi.EnvironmentVariables["PDDA_USE_TTK"] = withTTK ? "on" : "off";
             psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
 
             // Forcer l'encodage UTF-8 pour la lecture des sorties

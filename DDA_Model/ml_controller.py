@@ -92,15 +92,12 @@ class MLController:
             Paramètres de difficulté prédits et écrêtés.
         """
         # --- Garde : fenêtre fantôme (mort du joueur) ---
-        if state.survival_time < 0.5:
-            return current
-
-        # --- Calcul des caractéristiques dérivées ---
-        sigma = (
-            0.45 * min(1.0, state.damage_taken / 50.0)
-            + 0.30 * min(1.0, state.time_to_kill / 8.0)
-            + 0.25 * max(0.0, 1.0 - state.accuracy)
-        )
+        if state.survival_time < 4.5:
+            sigma = 1.0
+        else:
+            # --- Calcul des caractéristiques dérivées ---
+            sigma = PDDAConfig.get_dynamic_sigma(state, 0.0, 0.45, 0.30, 0.25)
+            
         delta_damage = state.damage_taken - self._prev_damage
 
         self._accuracy_history.append(state.accuracy)

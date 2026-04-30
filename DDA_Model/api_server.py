@@ -40,6 +40,10 @@ logger = DataLogger()                  # Journaliseur JSONL en ajout seul
 session_db = SessionDB()               # Base de données SQLite des sessions
 _current_session_id: int | None = None # ID de la session en cours
 
+# --- Variables de Calibration ---
+_calibration_active: bool = False
+_calibration_end_time: float = 0.0
+
 # --- Sélection du contrôleur actif ---
 
 _MODEL_PATH = Path(__file__).resolve().parent / "models" / "dda_model.pkl"
@@ -146,7 +150,7 @@ def health() -> dict:
 
 
 @app.get("/start_session")
-def start_session(is_restart: bool = False) -> dict:
+def start_session(is_restart: bool = False, nickname: str | None = None) -> dict:
     """
     Initialiser une nouvelle session de jeu.
     Tente de reconnaître le joueur via la caméra et ajuste la difficulté initiale.
@@ -155,17 +159,31 @@ def start_session(is_restart: bool = False) -> dict:
     mais la difficulté n'est PAS réinitialisée — le signal "keep" est
     renvoyé pour que Unity conserve les paramètres statiques courants.
     """
-    global _current_session_id
+    global _current_session_id, _calibration_active, _calibration_end_time
+    import time
     
     player_id = None
     player_name = "Inconnu"
+    is_new = False
     
     # Si la caméra est active, tenter la reconnaissance faciale
     if _emotion_active:
         from emotion_analyzer import identify_player_blocking
         # Bloque jusqu'à 3 secondes pour trouver un visage
-        player_id, player_name = identify_player_blocking(session_db)
-    
+        player_id, player_name, is_new = identify_player_blocking(session_db, nickname=nickname)
+    elif nickname: # Si camera off mais nickname donné
+        # Placeholder ID if you don't save non-camera users, or just assign name
+        player_name = nickname
+        is_new = True # Force calibration if they typed a new nickname without camera
+
+    # Déclencher la calibration pour 1 minute (60 sec)
+    if is_new and not is_restart:
+        _calibration_active = True
+        _calibration_end_time = time.time() + 60.0
+        print(f"[PDDA] Nouveau joueur détecté ({player_name}). Calibration de 60s activée.")
+    else:
+        _calibration_active = False
+
     # Créer la session en BDD
     _current_session_id = session_db.start_session(camera_on=_emotion_active, player_id=player_id)
     
@@ -176,7 +194,8 @@ def start_session(is_restart: bool = False) -> dict:
             "status": "ok",
             "session_id": _current_session_id,
             "player": {"id": player_id, "name": player_name},
-            "initial_difficulty": None  # Signal : ne rien changer
+            "initial_difficulty": None,  # Signal : ne rien changer
+            "calibrating": _calibration_active
         }
     
     # --- Premier lancement : calculer la difficulté initiale ---
@@ -213,19 +232,59 @@ def decide(payload: DecideRequest) -> DecideResponse:
     courants, calcule les nouveaux paramètres via le contrôleur actif,
     journalise l'événement et retourne la décision à Unity.
     """
-    global _current_session_id
+    global _current_session_id, _calibration_active, _calibration_end_time
+    import time
 
     # Démarrer une nouvelle session si nécessaire (fallback si /start_session n'a pas été appelé)
     if _current_session_id is None:
         _current_session_id = session_db.start_session(camera_on=_emotion_active)
+        
+    # --- Mode Calibration ---
+    if _calibration_active:
+        if time.time() < _calibration_end_time:
+            print(f"[PDDA] En Calibration ({int(_calibration_end_time - time.time())}s restantes) - Difficulté maintenue...")
+            # Return current difficulty without changes (or enforce Medium)
+            return DecideResponse(
+                window_id=payload.window_id,
+                decision=DecisionModel(
+                    spawn_interval=payload.current_difficulty.spawn_interval,
+                    max_active_enemies=payload.current_difficulty.max_active_enemies,
+                    active_spawn_points=payload.current_difficulty.active_spawn_points
+                ),
+                meta=MetaModel(
+                    controller="calibration",
+                    sigma=0.5,
+                    action="maintenir"
+                )
+            )
+        else:
+            print("[PDDA] Fin de la Calibration. Le DDA prend le relais.")
+            _calibration_active = False
 
-    # --- Filtrer les "Hayalet Pencereleri" (Ghost Windows) ---
-    if payload.state.survival_time < 1.0:
-        return {
-            "spawn_interval": payload.current_difficulty.spawn_interval,
-            "max_active_enemies": payload.current_difficulty.max_active_enemies,
-            "active_spawn_points": payload.current_difficulty.active_spawn_points,
-        }
+    # --- Gestion des morts répétées (Survival Time < 4.5s sur une fenêtre de 5.0s) ---
+    if payload.state.survival_time < 4.5:
+        # Joueur en difficulté (mort ou réapparition rapide) -> Forcer l'allègement
+        spawn = payload.current_difficulty.spawn_interval + cfg.max_spawn_delta
+        enemies = payload.current_difficulty.max_active_enemies - cfg.max_enemy_delta
+        spawns = payload.current_difficulty.active_spawn_points - 1
+
+        spawn = max(cfg.min_spawn_interval, min(cfg.max_spawn_interval, spawn))
+        enemies = max(cfg.min_active_enemies, min(cfg.max_active_enemies, enemies))
+        spawns = max(2, min(6, spawns))
+
+        return DecideResponse(
+            window_id=payload.window_id,
+            decision=DecisionModel(
+                spawn_interval=round(float(spawn), 3),
+                max_active_enemies=int(enemies),
+                active_spawn_points=int(spawns)
+            ),
+            meta=MetaModel(
+                controller=f"{controller_id}_fallback",
+                sigma=1.0,
+                action="alleger (fallback death)"
+            )
+        )
 
     # Convertir la charge utile Pydantic en structures internes
     current_valence = 0.5
@@ -246,30 +305,15 @@ def decide(payload: DecideRequest) -> DecideResponse:
     )
 
     # Calculer la décision via le contrôleur actif
-    if hasattr(controller, 'decide'):
-        decided = controller.decide(
-            state,
-            current,
-            session_accuracy=payload.session.accuracy if payload.session else 0.5,
-            session_damage=payload.session.damage_taken if payload.session else 0.0,
-            session_avg_ttk=payload.session.avg_ttk if payload.session else 2.5,
-            session_survival=payload.session.survival_time if payload.session else 0.0,
-        )
-    else:
-        decided = controller.decide(state, current)
+    decided = controller.decide(state, current)
 
-    # Calculer le stress hybride pour le logging
+    # Calculer le stress pour le logging
     from ql_controller import compute_sigma
-    sigma = compute_sigma(
-        state,
-        session_accuracy=payload.session.accuracy if payload.session else 0.5,
-        session_damage=payload.session.damage_taken if payload.session else 0.0,
-        session_avg_ttk=payload.session.avg_ttk if payload.session else 2.5,
-        session_survival=payload.session.survival_time if payload.session else 0.0,
-    )
+    sigma = compute_sigma(state)
 
     # Construire l'enregistrement de journal
     log_entry = {
+        "session_id": _current_session_id,
         "window": payload.window_id,
         "state": payload.state.model_dump(),
         "before": payload.current_difficulty.model_dump(),
@@ -281,6 +325,11 @@ def decide(payload: DecideRequest) -> DecideResponse:
         "source": controller_id,
         "stress": round(sigma, 4),
     }
+
+    meta_dict = {"controller": controller_id}
+    if hasattr(controller, "last_decision_info"):
+        meta_dict.update(controller.last_decision_info)
+        log_entry.update(controller.last_decision_info)
 
     # Ajouter la valence émotionnelle si l'analyseur est actif
     if _emotion_active:
@@ -336,5 +385,5 @@ def decide(payload: DecideRequest) -> DecideResponse:
             max_active_enemies=decided.max_active_enemies,
             active_spawn_points=decided.active_spawn_points,
         ),
-        meta=MetaModel(controller=controller_id),
+        meta=MetaModel(**meta_dict),
     )
