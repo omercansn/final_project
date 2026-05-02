@@ -15,6 +15,7 @@ public class GameManager : MonoBehaviour
     public float sessionStartTime;
     public float survivalTime;
     public bool isGameOver = false;
+    public bool isCalibrating = false;
 
     [Header("Références")]
     public CameraStateController cameraState;
@@ -33,7 +34,13 @@ public class GameManager : MonoBehaviour
     }
 
     private void Start()
-    {
+    {        // Kalibrasyon sahnesine özel görsel aydınlatma
+        if (SceneManager.GetActiveScene().name == "CalibrationScene")
+        {
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.8f, 0.8f, 0.8f, 1f); // Parlak beyaz/gri aydınlatma
+            Debug.Log("Kalibrasyon sahnesi: Çevre aydınlatması parlak yapıldı.");
+        }
         // Initialiser le chronomètre de survie
         sessionStartTime = Time.time;
         isGameOver = false;
@@ -44,6 +51,20 @@ public class GameManager : MonoBehaviour
         
         if (spawnManager == null)
             spawnManager = FindFirstObjectByType<EnemySpawnManager>();
+
+        // Créer le menu Pause et Webcam si non existant
+        if (FindFirstObjectByType<InGameMenuManager>() == null)
+        {
+            GameObject menuManager = new GameObject("InGameMenuManager");
+            menuManager.AddComponent<InGameMenuManager>();
+        }
+
+        // Créer l'effet de vignette de dégâts si non existant
+        if (FindFirstObjectByType<DamageVignetteEffect>() == null)
+        {
+            GameObject vignetteObj = new GameObject("DamageVignetteEffect");
+            vignetteObj.AddComponent<DamageVignetteEffect>();
+        }
     }
 
     private void Update()
@@ -52,7 +73,12 @@ public class GameManager : MonoBehaviour
         {
             // Mettre à jour le temps de survie tant que la partie est active
             survivalTime = Time.time - sessionStartTime;
-        }
+            // NEW: If we are in CalibrationScene and 60 seconds have passed, load the main game
+            if (isCalibrating && survivalTime >= 60f && SceneManager.GetActiveScene().name == "CalibrationScene")
+            {
+                Debug.Log("Calibration bitmiştir. Ana oyuna geçiliyor!");
+                SceneManager.LoadScene("SampleScene");
+            }        }
         else
         {
             // Attendre l'appui sur Espace ou Entrée pour redémarrer (New Input System)
@@ -95,6 +121,17 @@ public class GameManager : MonoBehaviour
 
         Debug.Log($"SESSION TERMINÉE. Temps de survie total : {survivalTime:F2} secondes.");
         Debug.Log("Appuyez sur [ESPACE] ou [ENTRÉE] pour redémarrer.");
+    }
+
+    public bool AreEnemiesAllowedToMove()
+    {
+        if (!isCalibrating) return true;
+        
+        // Phase 1 de calibration : 0-30s = immobiles.
+        // Phase 2 : >30s = mobiles.
+        if (survivalTime < 30f) return false;
+        
+        return true;
     }
 
     /// <summary>

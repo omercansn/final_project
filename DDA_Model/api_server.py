@@ -205,7 +205,10 @@ def start_session(is_restart: bool = False, nickname: str | None = None) -> dict
         print(f"[PDDA] Joueur reconnu : {player_name} (Stress historique: {avg_stress:.3f})")
     
     # Règles de difficulté initiale
-    if avg_stress < 0.35:
+    if is_new and not is_restart:
+        # Pour la calibration d'un nouveau joueur : difficulté neutre standard
+        diff = {"spawn_interval": 2.0, "max_active_enemies": 6, "active_spawn_points": 3}
+    elif avg_stress < 0.35:
         # Trop facile -> Difficile
         diff = {"spawn_interval": 1.5, "max_active_enemies": 8, "active_spawn_points": 4}
     elif avg_stress > 0.65:
@@ -219,7 +222,8 @@ def start_session(is_restart: bool = False, nickname: str | None = None) -> dict
         "status": "ok",
         "session_id": _current_session_id,
         "player": {"id": player_id, "name": player_name},
-        "initial_difficulty": diff
+        "initial_difficulty": diff,
+        "calibrating": _calibration_active
     }
 
 

@@ -1,10 +1,11 @@
 # Project-specific ignores
 Documentation_*
 .venv/
+.env
 AI_Scripts/
 steps.md
 All .md Files/
-
+.claude/ 
 # Unity generated folders
 [Ll]ibrary/
 [Tt]emp/

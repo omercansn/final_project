@@ -76,6 +76,25 @@ public class PddaApiClient : MonoBehaviour
         {
             StartSessionResponse response = JsonUtility.FromJson<StartSessionResponse>(request.downloadHandler.text);
             
+            if (response != null && GameManager.Instance != null)
+            {
+                GameManager.Instance.isCalibrating = response.calibrating;                
+                string currentScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                
+                // Sahne yönlendirmesi
+                if (response.calibrating && currentScene != "CalibrationScene")
+                {
+                    Debug.Log("[PDDA] Yeni oyuncu, Kalibrasyon sahnesine yönlendiriliyor.");
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("CalibrationScene");
+                    yield break;
+                }
+                else if (!response.calibrating && currentScene == "CalibrationScene")
+                {
+                    Debug.Log("[PDDA] Eski/Kayıtlı oyuncu, kalibrasyon atlanıp doğrudan ana oyuna (SampleScene) yönlendiriliyor.");
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("SampleScene");
+                    yield break;
+                }            }
+
             // Appliquer la difficulté initiale UNIQUEMENT au premier lancement
             if (!_sessionInitialized && response != null && response.initial_difficulty != null)
             {
@@ -299,6 +318,7 @@ public class PddaApiClient : MonoBehaviour
         public int session_id;
         public PlayerInfo player;
         public DecisionPayload initial_difficulty;
+        public bool calibrating; // Nouveau
     }
 
     [Serializable]

@@ -22,7 +22,7 @@ using UnityEngine.UI;
 public class MainMenuManager : MonoBehaviour
 {
     [Header("Configuration")]
-    [SerializeField] private string gameSceneName = "SampleScene";
+    [SerializeField] private string gameSceneName = "CalibrationScene";
 
     // ─── Thème visuel ───
     private readonly Color _bgColor = new Color(0.01f, 0.01f, 0.03f, 1f);

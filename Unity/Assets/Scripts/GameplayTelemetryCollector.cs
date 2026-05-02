@@ -46,7 +46,7 @@ public class GameplayTelemetryCollector : MonoBehaviour
 
     /// <summary>Précision courante du joueur [0, 1].</summary>
     public float CurrentAccuracy =>
-        shotsFired > 0 ? (float)shotsHit / shotsFired : lastAccuracy;
+        shotsFired > 0 ? Mathf.Clamp01((float)shotsHit / shotsFired) : lastAccuracy;
 
     /// <summary>Total des dégâts subis dans la fenêtre courante.</summary>
     public float CurrentDamageTaken => damageTaken;
@@ -127,8 +127,8 @@ public class GameplayTelemetryCollector : MonoBehaviour
     /// <summary>Enregistrer un tir ayant touché un ennemi.</summary>
     public void RegisterShotHit()
     {
-        shotsHit++;
-        sessionShotsHit++;
+        // shotsHit ne peut pas dépasser shotsFired (race-condition défensive)
+        if (shotsHit < shotsFired) { shotsHit++; sessionShotsHit++; }
     }
 
     /// <summary>Enregistrer des dégâts subis par le joueur.</summary>
@@ -138,6 +138,7 @@ public class GameplayTelemetryCollector : MonoBehaviour
         float clamped = Mathf.Max(0f, amount);
         damageTaken += clamped;
         sessionDamageTaken += clamped;
+        if (clamped > 0f) DamageVignetteEffect.Flash();
     }
 
     /// <summary>Enregistrer l'élimination d'un ennemi avec son TTK.</summary>

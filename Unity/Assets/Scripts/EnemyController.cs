@@ -83,6 +83,13 @@ public class EnemyController : MonoBehaviour
             // Vérifier que l'agent est actif et présent sur le NavMesh
             if (agent.isActiveAndEnabled && agent.isOnNavMesh)
             {
+                // Gestion de la Calibration (Phase 1 immobile)
+                if (GameManager.Instance != null && !GameManager.Instance.AreEnemiesAllowedToMove())
+                {
+                    agent.isStopped = true;
+                    return;
+                }
+
                 // Reprendre le mouvement si nécessaire (cas après mort/restart in-situ éventuel)
                 if (agent.isStopped) agent.isStopped = false;
 
