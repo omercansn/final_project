@@ -383,6 +383,8 @@ La zone de \textit{flow} est définie selon Csikszentmihalyi~\cite{csikszentmiha
 
 L'analyse révèle une rupture nette à partir du 24~avril~2026, coïncidant avec l'activation du contrôleur Q-Learning : le taux de résidence en zone de flow passe de 0\% à 50--60\%. Les sessions antérieures, utilisant le contrôleur symbolique, produisaient systématiquement un stress trop faible ($\sigma < 0{,}35$), indiquant une difficulté insuffisante pour ce profil de joueur. Cette transition constitue la principale validation de l'apport du Q-Learning.
 
+Cependant, une tendance décroissante est observable entre le 29~avril (59{,}8\%) et le 2~mai (38{,}3\%), malgré l'amélioration continue du système. Deux facteurs concomitants l'expliquent. D'une part, le problème d'oscillation \textit{Ping-Pong} (Section~\ref{sec:pingpong}), apparu le 1\textsuperscript{er}~mai, maintient $\sigma$ à la frontière $\approx 0{,}40$, ce qui réduit mécaniquement le nombre de fenêtres tombant dans la zone de flow. D'autre part, la progression du joueur est visible dans les données : le taux de stress faible du 2~mai atteint 53{,}1\%, le plus élevé depuis l'activation du Q-Learning, indiquant que le joueur s'adapte plus vite que le système ne peut intensifier la difficulté — phénomène attendu pour un profil expert ($\bar{\alpha} = 85{,}8$\%). Ces deux effets, documentés séparément dans les sections suivantes, convergent pour expliquer la baisse observée.
+
 \subsection{Politique Apprise et Validation de la Q-Table}
 
 La politique issue de la Q-table entraînée est présentée dans le Tableau~\ref{tab:policy}. L'indice de confiance (écart entre la meilleure et la deuxième valeur~Q) quantifie la certitude de l'agent pour chaque état.
