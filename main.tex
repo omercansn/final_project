@@ -1,0 +1,623 @@
+\PassOptionsToPackage{table,xcdraw}{xcolor}
+\documentclass[a4paper,12pt]{article}
+
+% --- DİL VE YAZI TİPİ PAKETLERİ ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+
+% --- MATEMATİK PAKETLERİ ---
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{newtxtext,newtxmath}
+
+\usepackage{microtype}
+\usepackage{eurosym}
+\usepackage{placeins}
+
+% --- SAYFA DÜZENİ ---
+\usepackage[top=3.5cm, bottom=2.5cm, left=3.5cm, right=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% --- GÖRSELLER ---
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+
+% --- TABLOLAR VE LİSTELER ---
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{multirow}
+
+% --- TIKZ ---
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning, calc, fit, backgrounds, babel}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% --- LİNKLER ---
+\usepackage{cite}
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    filecolor=magenta,
+    urlcolor=blue,
+    citecolor=blue,
+    pdfborder={0 0 0},
+}
+
+\begin{document}
+
+% ====================================================================
+% TIKZ VE FRANSIZCA PAKETİ ÇAKIŞMASINI ÖNLEYEN HAYATİ KOMUTLAR:
+\shorthandoff{=:}
+% ====================================================================
+
+% --- KAPAK ---
+\newgeometry{left=25mm, right=25mm, top=35mm, bottom=25mm}
+\begin{titlepage}
+    \begin{center}
+        \large
+        \vspace{-1.0cm}
+
+        % -------------------------------------------------------
+        % LOGO: img/gsulogo.png dosyasını bu klasöre yükleyin.
+        % Dosya adı tam olarak "gsulogo.png" olmalıdır.
+        % -------------------------------------------------------
+        \includegraphics[width=3.5cm]{img/gsulogo.png}\\
+
+        \vspace{0.5cm}
+        \textbf{T.C GALATASARAY ÜN\.{I}VERS\.{I}TES\.{I}}\\
+        \textbf{MÜHEND\.{I}SL\.{I}K VE TEKNOLOJ\.{I} FAKÜLTES\.{I}}
+        \vspace{2.0cm}
+
+        \textbf{OYUNLARDA DİNAMİK ZORLUK AYARLAMASI (DDA) İÇİN} \\
+        \textbf{HİBRİT ALGORİTMİK YAKLAŞIMLAR}
+
+        \vspace{0.5cm}
+
+        \textbf{(Approches Algorithmiques Hybrides pour l'Ajustement} \\
+        \textbf{Dynamique de la Difficulté (DDA) dans les Jeux Vidéo)}
+
+        \vspace{1.5cm}
+
+        \textbf{3. ARA RAPOR}\\
+        \textbf{(3\textsuperscript{ème} RAPPORT D'ÉTAPE)}
+
+        \vspace{1.5cm}
+
+        \textbf{Ömer Cansın Kaya}\\
+        \textbf{21401930}
+
+        \vspace{1.5cm}
+
+        \textbf{Bölüm : B\.{I}LG\.{I}SAYAR MÜHEND\.{I}SL\.{I}\u{G}\.{I}}\\
+        \textbf{Dan{\i}\c{s}man : Dr. Öğr. Üyesi REİS BURAK ARSLAN}\\
+        \vfill
+        \textbf{MAYIS 2026}
+
+    \end{center}
+\end{titlepage}
+\thispagestyle{empty}
+\restoregeometry
+
+% --- İÇİNDEKİLER ---
+\tableofcontents
+\newpage
+
+% ==========================================================
+% 1. ELDE EDİLEN İLK ÇIKTILAR
+% ==========================================================
+\section{Premiers Résultats Obtenus}
+
+Ce troisième rapport présente les avancées réalisées depuis le deuxième rapport d'étape. Le système PDDA (Procedural Dynamic Difficulty Adjustment) a été enrichi par quatre apports majeurs : l'intégration d'un contrôleur à base d'Apprentissage par Renforcement (Q-Learning tabulaire), un module d'analyse émotionnelle par webcam, un mécanisme d'identification faciale des joueurs, et une refonte complète de l'interface utilisateur en jeu.
+
+\subsection{Architecture du Système PDDA}
+
+Le système PDDA suit une architecture client-serveur découplée. Unity constitue le client, responsable de la collecte de télémétrie et de l'application des décisions. Le serveur Python (FastAPI) encapsule toute la logique algorithmique. Cette séparation garantit que la mécanique de jeu reste indépendante de l'algorithme DDA utilisé. La Figure~\ref{fig:architecture} adopte un code couleur : les blocs \textbf{verts} représentent les composants Unity (C\#) côté client, les blocs \textbf{bleus} le serveur Python (FastAPI) hébergeant la logique algorithmique, et les blocs \textbf{oranges} la couche de persistance et de capteurs (journaux JSONL, base SQLite, module MediaPipe).
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.6cm and 1.2cm,
+  box/.style={rectangle, rounded corners=4pt, draw, minimum width=2.9cm, minimum height=0.75cm, font=\small, align=center},
+  server/.style={box, fill=blue!10, draw=blue!60},
+  unity/.style={box, fill=green!10, draw=green!60},
+  data/.style={box, fill=orange!10, draw=orange!60},
+  arrow/.style={->, >=stealth, thick},
+  lbl/.style={font=\scriptsize\itshape}
+]
+\node[unity] (telemetry) {GameplayTelemetry\\Collector};
+\node[unity, below=of telemetry] (client) {PddaApiClient};
+\node[unity, below=of client] (applier) {SpawnSettings\\Applier};
+\node[unity, left=1.6cm of client] (hud) {HUD\\Manager};
+\node[unity, above=of telemetry] (weapon) {WeaponCtrl /\\EnemyCtrl};
+
+\node[server, right=2.6cm of client] (api) {FastAPI\\api\_server.py};
+\node[server, above=0.6cm of api] (ql) {QLearning\\Controller};
+\node[server, below=0.6cm of api] (cfg) {PDDAConfig\\(sigma, seuils)};
+
+\node[data, right=2.5cm of api] (logger) {DataLogger\\(JSONL)};
+\node[data, below=0.5cm of logger] (db) {SessionDB\\(SQLite)};
+\node[data, above=0.5cm of logger] (emotion) {EmotionAnalyzer\\(MediaPipe)};
+
+\begin{pgfonlayer}{background}
+  \node[draw=green!60, dashed, rounded corners, fill=green!3,
+        fit=(weapon)(telemetry)(client)(applier)(hud)] (bg_unity) {};
+  \node[anchor=south, yshift=3pt] at (bg_unity.north) {\small\textbf{Unity (C\#)}};
+
+  \node[draw=blue!60, dashed, rounded corners, fill=blue!3,
+        fit=(api)(ql)(cfg)] (bg_server) {};
+  \node[anchor=south, yshift=3pt] at (bg_server.north) {\small\textbf{Serveur Python (FastAPI)}};
+
+  \node[draw=orange!60, dashed, rounded corners, fill=orange!3,
+        fit=(logger)(db)(emotion)] (bg_data) {};
+  \node[anchor=south, yshift=3pt] at (bg_data.north) {\small\textbf{Persistance \& Capteurs}};
+\end{pgfonlayer}
+
+\draw[arrow] (weapon) -- node[midway,right,lbl]{événements} (telemetry);
+\draw[arrow] (telemetry) -- node[midway,right,lbl]{snapshot} (client);
+
+\draw[arrow] ([yshift=5pt]client.east) -- node[above,lbl]{POST /decide} ([yshift=5pt]api.west);
+\draw[arrow] ([yshift=-5pt]api.west) -- node[below,lbl]{DecideResponse} ([yshift=-5pt]client.east);
+
+\draw[arrow] (client) -- node[midway,right,lbl]{params} (applier);
+\draw[arrow] (client) -- (hud);
+\draw[arrow] (api) -- (ql);
+
+\draw[arrow] (ql.east) to[bend left=45] (cfg.east);
+
+\draw[arrow] (api) -- (logger);
+\draw[arrow] (api) -- (db);
+
+\draw[arrow] (emotion) -- node[midway, sloped, above, lbl]{valence} (api);
+\end{tikzpicture}%
+}
+\caption{Architecture générale du système PDDA — flux de données entre Unity, le serveur FastAPI et les composants de persistance.}
+\label{fig:architecture}
+\end{figure}
+
+La boucle de décision s'exécute toutes les 5~secondes. À chaque cycle, \newline \texttt{GameplayTelemetryCollector} agrège les événements de la fenêtre (tirs, dégâts, éliminations, temps de survie) et envoie un \textit{snapshot} normalisé au serveur via \texttt{POST /decide}. Le serveur calcule le score de stress $\sigma$, interroge la Q-table, et retourne la décision à Unity qui l'applique immédiatement via \texttt{SpawnSettingsApplier}.
+
+\subsection{Évolution des Contrôleurs : de la Phase~1 vers la Phase~3}
+\label{sec:evolution}
+
+Le deuxième rapport d'étape décrivait une feuille de route en trois phases pour l'évolution du contrôleur PDDA~\cite{hunicke2005}. Cette section documente les choix effectués au cours de la période mars--mai~2026 et justifie les orientations retenues par rapport à ce plan initial.
+
+\paragraph{Terminologie : du « Fuzzy » au « symbolique ».}
+Le contrôleur Phase~1, désigné sous le terme \textit{Fuzzy-Q} dans le premier rapport et \textit{RuleFuzzyController} dans le deuxième, est ici nommé \textbf{contrôleur symbolique}. Cette renomination reflète une clarification conceptuelle : la logique floue stricte au sens de Zadeh~\cite{damastuti2024} n'est pas implémentée dans ce contrôleur ; il applique des règles déterministes à seuils avec un mécanisme de lissage par pas borné ($\Delta\text{spawn} = 0{,}2\,\text{s}$, $\Delta\text{enemies} = 1$). Le terme « symbolique » est plus précis et évite toute confusion avec les systèmes à inférence floue réels qui seront étudiés dans des travaux ultérieurs.
+
+\paragraph{Phase~2 (apprentissage supervisé) — évaluation et décision de non-rétention.}
+Conformément à la feuille de route, un modèle supervisé (Phase~2) a été entraîné hors-ligne sur le corpus des \textbf{761~fenêtres collectées par le contrôleur Phase~1} (\texttt{source=api}). Ce corpus constitue un jeu d'entraînement cohérent : les étiquettes (\textit{before}/\textit{after}) proviennent d'une politique déterministe unique, sans biais de mélange. La validation croisée à 5~replis a sélectionné \textbf{XGBoost} comme meilleur modèle (MAE~$= 0{,}1139$) devant Random Forest (MAE~$= 0{,}119$). Malgré cette précision satisfaisante, le contrôleur Phase~2 n'a pas été retenu comme contrôleur principal pour deux raisons structurelles : (i)~le corpus provient d'un seul joueur, ce qui induit un biais de personnalisation — le modèle reproduit la politique Phase~1 adaptée à ce profil spécifique plutôt qu'une politique générale ; (ii)~un contrôleur supervisé ne peut pas améliorer sa politique au-delà de celle du contrôleur qu'il imite, ce qui constitue un plafond d'apprentissage inhérent à l'approche~\cite{sutton2018}.
+
+\paragraph{Phase~3 : Q-Learning tabulaire plutôt que PPO/SAC.}
+Le deuxième rapport envisageait des algorithmes deep RL tels que PPO (\textit{Proximal Policy Optimization}) ou SAC (\textit{Soft Actor-Critic}) via \texttt{stable-baselines3}. Le Q-Learning tabulaire a finalement été préféré pour trois raisons : (i)~l'espace d'états est de faible dimension (15~combinaisons), ce qui rend les méthodes tabulaires aussi efficaces que les réseaux de neurones, sans leur instabilité d'entraînement sur de petits corpus~\cite{sutton2018} ; (ii)~la transparence de la Q-table permet d'inspecter et de valider la politique apprise état par état (Tableau~\ref{tab:policy}), ce qui est essentiel en contexte académique ; (iii)~PPO et SAC requièrent un environnement de simulation en ligne compatible \texttt{gym} — son adaptation à l'architecture Unity/FastAPI aurait représenté un effort d'ingénierie disproportionné pour la durée du projet.
+\newpage
+\subsection{Contrôleur Q-Learning Tabulaire}
+
+Le contrôleur symbolique (Phase~1) a servi de base de données d'entraînement pour un agent Q-Learning tabulaire. L'espace d'états est discrétisé en 15 combinaisons ($5$ niveaux de stress $\sigma$ $\times$ $3$ niveaux de difficulté), et l'agent choisit parmi 3 actions : \textit{alléger}, \textit{maintenir} ou \textit{intensifier}.
+
+La fonction de récompense intègre cinq composantes pondérées. Par rapport à la formulation à quatre termes présentée dans le deuxième rapport d'étape, un cinquième terme $w_5$ a été ajouté pour résoudre le problème de \textit{Ceiling Lock} détaillé en Section~\ref{sec:ceiling} :
+
+\begin{equation}
+r_t = w_1 \cdot S_{\text{norm}} - w_2 \cdot \mathbb{1}_{\text{mort}} + w_3 \cdot \alpha - w_4 \cdot |\sigma - 0{,}50| - w_5 \cdot \max(0,\; \sigma - 0{,}60)
+\label{eq:reward}
+\end{equation}
+
+Les hyperparamètres $w$ (poids de la récompense) dans la formule ont été définis de manière empirique lors de la phase de conception afin de hiérarchiser les objectifs de l'agent :
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt]
+    \item \textbf{$w_4 = 0{,}50$ (Maintien dans le Flow) :} L'objectif premier et le plus important du système étant de maintenir le score de stress au centre de la zone de flow idéale ($0{,}50$), cet écart reçoit la pondération la plus élevée.
+    \item \textbf{$w_5 = 0{,}40$ (Pénalité de Bande Supérieure) :} Il s'agit d'un frein d'urgence critique ajouté pour résoudre le problème de blocage à difficulté maximale (\textit{Ceiling Lock}) (Section~\ref{sec:ceiling}). Lorsque le stress dépasse $0{,}60$, il force l'agent à réduire rapidement la difficulté.
+    \item \textbf{$w_2 = 0{,}30$ (Pénalité de Mort) :} C'est un facteur de pénalisation relativement élevé visant à empêcher la difficulté d'atteindre un niveau qui risquerait de tuer le joueur.
+    \item \textbf{$w_1 = 0{,}20$ (Progression Générale) :} Il s'agit d'une récompense de base modérée qui encourage la survie du joueur et la production de score.
+    \item \textbf{$w_3 = 0{,}10$ (Bonus Mécanique) :} C'est un petit bonus accordé pour un taux de précision élevé ($\alpha$) ; il est positionné avec le poids le plus faible afin de ne pas détourner le système de ses objectifs principaux de DDA (l'équilibrage du stress).
+\end{itemize}
+
+L'entraînement hors-ligne a été réalisé sur \textbf{2\,463 fenêtres de décision} issues de \textbf{58 sessions} collectées entre mars et mai~2026, avec une décroissance linéaire du taux d'exploration ($\varepsilon : 0{,}30 \to 0{,}05$) sur 30 épisodes.
+\newpage
+\subsection{Formule de Stress $\sigma$}
+
+\paragraph{Évolution par rapport au deuxième rapport.}
+La formule de stress du deuxième rapport d'étape utilisait des seuils de saturation larges ($d/50$ pour les dégâts, $\tau/8$ pour le TTK) et des poids fixes sans normalisation. L'analyse des sessions de mars--avril~2026 a révélé que ces paramètres produisaient systématiquement $\sigma < 0{,}35$ pour le profil du joueur testé, maintenant le contrôleur en mode « allègement » permanent (taux de flow : 0\% sur les 911 premières fenêtres, Tableau~\ref{tab:flow}). Trois ajustements ont été apportés pour corriger ce biais : (i)~abaissement des seuils de saturation ($d/50 \to d/15$, $\tau/8 \to \tau/4$) pour une sensibilité accrue aux variations de gameplay ; (ii)~réduction des poids bruts avec normalisation par leur somme, garantissant $\sigma_{\text{base}} \in [0,1]$ quelle que soit la combinaison de métriques actives ; (iii)~ajout de mécanismes de surcharge situationnels (AFK, fuite, mort récente) décrits ci-après.
+
+Le score de stress composite est désormais calculé par une combinaison pondérée des métriques de gameplay avec une normalisation dynamique selon les fonctionnalités actives :
+
+\begin{equation}
+\sigma_{\text{base}} = \frac{w_{\text{dmg}} \cdot \min\!\left(1,\;\frac{d}{15}\right) + w_{\text{ttk}} \cdot \min\!\left(1,\;\frac{\tau}{4}\right) + w_{\text{acc}} \cdot \max(0,\; 1-\alpha)}{w_{\text{dmg}} + w_{\text{ttk}} + w_{\text{acc}}}
+\label{eq:sigma}
+\end{equation}
+
+avec $w_{\text{dmg}}=0{,}35$, $w_{\text{ttk}}=0{,}20$, $w_{\text{acc}}=0{,}15$, où $d$ est le total des dégâts subis (HP), $\tau$ le temps moyen d'élimination (s) et $\alpha$ la précision du joueur $\in [0,1]$.
+
+Trois mécanismes de surcharge s'appliquent séquentiellement sur $\sigma_{\text{base}}$ :
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt]
+    \item \textbf{AFK :} Si $d=0$, $\tau=0$ et $t_{\text{survie}} \geq 4{,}5$~s $\Rightarrow \sigma = 1{,}0$.
+    \item \textbf{Fuite :} Si $d>0$, $\tau=0$, $\alpha < 0{,}25$ et $t_{\text{survie}} \geq 4{,}5$~s $\Rightarrow \sigma_{\text{base}} \leftarrow \min(1{,}0,\; \sigma_{\text{base}} \times 1{,}25 + 0{,}10)$.
+    \item \textbf{Mort récente :} Si $t_{\text{survie}} < 4{,}5$~s $\Rightarrow$ allègement d'urgence sans passer par le contrôleur.
+\end{enumerate}
+
+\subsection{Module d'Analyse Émotionnelle}
+
+Un module d'analyse émotionnelle (\texttt{emotion\_analyzer.py}) a été développé pour enrichir le vecteur d'état du joueur, en réponse aux limites connues de la télémétrie pure identifiées par Kutt et al.~\cite{kutt2023} (problème de la \textit{Gamer Face}). Ce module utilise MediaPipe Face Mesh~\cite{mediapipe2019} (468 points de repère faciaux) pour calculer un score de valence $v \in [0, 1]$ à partir de deux signaux : le ratio de sourire (distance entre les coins de la bouche normalisée par l'ouverture labiale) et la position des sourcils (indicateur de tension).
+
+La valence est intégrée comme une composante pondérée dans le calcul de $\sigma$ : le score de stress final est la moyenne pondérée entre le stress de base $\sigma_{\text{base}}$ et le signal caméra $(1 - v)$, avec un poids $w_{\text{cam}} = 0{,}30$. Cette formulation est symétrique et continue : une valence faible ($v \to 0$, joueur tendu) amplifie modérément $\sigma$ ; une valence élevée ($v \to 1$, joueur détendu) le réduit légèrement, sans soustraction additive agressive.
+
+Un protocole de calibration automatique a été mis en place : les 10 premières frames capturées établissent un \textit{baseline} neutre propre au joueur. Les mesures suivantes sont exprimées en delta amplifié ($\times 3$) par rapport à ce baseline.
+
+\subsection{Identification Faciale et Personnalisation}
+
+Le système intègre un mécanisme de reconnaissance faciale sans modèles profonds. Six ratios géométriques extraits des landmarks faciaux constituent une signature faciale stable. Lors du lancement, le système compare cette signature à la base de données SQLite par distance euclidienne ($d < 0{,}05$ → joueur reconnu) et personnalise la difficulté initiale selon l'historique (Tableau~\ref{tab:init-diff}).
+
+\begin{table}[H]
+\centering
+\caption{Présets de difficulté initiale basés sur le stress historique du joueur reconnu.}
+\label{tab:init-diff}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Stress historique moyen $\bar{\sigma}$} & \textbf{spawn\_interval} & \textbf{max\_enemies} & \textbf{Fronts actifs} \\
+\midrule
+$\bar{\sigma} < 0{,}35$ (joueur expert)           & $1{,}5$~s & 8 & 4 \\
+$0{,}35 \leq \bar{\sigma} \leq 0{,}65$ (neutre)  & $2{,}0$~s & 6 & 3 \\
+$\bar{\sigma} > 0{,}65$ (joueur en difficulté)    & $3{,}0$~s & 3 & 2 \\
+\bottomrule
+\multicolumn{4}{l}{\footnotesize \textit{Note :} \textbf{spawn\_interval} = intervalle (s) entre deux apparitions d'ennemis consécutifs (valeur faible = difficulté élevée).}\\
+\multicolumn{4}{l}{\footnotesize \quad \textbf{max\_enemies} = nombre maximum d'ennemis simultanément actifs dans l'arène. \textbf{Fronts actifs} = directions d'attaque simultanées.}\\
+\multicolumn{4}{l}{\footnotesize \quad $\bar{\sigma}$ est calculé sur l'ensemble des sessions précédentes enregistrées pour le joueur reconnu (distance euclidienne $< 0{,}05$).}\\
+\end{tabular}
+\end{table}
+
+\subsection{Interface de Jeu (HUD)}
+
+L'interface utilisateur a été entièrement refaite : l'ancien système \texttt{IMGUI} a été remplacé par un HUD moderne (\texttt{GameHUDManager}) utilisant le système UGUI d'Unity, avec une esthétique \textit{sci-fi}. Ce HUD affiche en temps réel les métriques de télémétrie, l'état Q-Learning (indice d'état, indice de difficulté, récompense, action), le score de stress $\sigma$ avec indicateur de zone coloré, et l'identité du joueur reconnu. Les indicateurs visibles sont : \textbf{Acc} (précision $\alpha$ en \%), \textbf{Dmg} (dégâts reçus en HP sur la fenêtre courante), \textbf{TTK} (temps moyen d'élimination en secondes), les paramètres de difficulté courants (\textbf{Spawn}, \textbf{Enemies}, \textbf{Fronts}), l'indice d'état dans la Q-table (\textbf{Q-State} : 0--14), le score de stress calculé (\textbf{B-Sigma}) et le contrôleur actif (\textbf{Mode} : \texttt{ql\_tabular} pour la Phase~3).
+
+% -------------------------------------------------------
+% SCREENSHOT 1 — HUD en jeu
+% Fichier : img/hud_ingame.png
+% Comment prendre : lancer le jeu en mode Play dans Unity,
+% attendre que le PDDA soit actif (fenêtre #3+), puis
+% faire une capture d'écran (PrintScreen ou outil Unity).
+% -------------------------------------------------------
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{img/hud_ingame.png}
+\caption{Interface HUD en cours de partie — affichage temps réel du score de stress $\sigma$, de l'état Q-Learning et des métriques de télémétrie.}
+\label{fig:hud}
+\end{figure}
+
+\newpage
+% ==========================================================
+% 2. ANALYSE ET VALIDATION
+% ==========================================================
+\section{Analyse et Évaluation des Premiers Résultats}
+
+% -------------------------------------------------------
+% SCREENSHOT 2 — Arène FPS + combat actif
+% Fichier : img/arena_combat.png
+% Comment prendre : lancer le jeu, attendre l'apparition
+% de plusieurs ennemis (spawn_interval ~1s), puis capturer.
+% Idéalement avec des projectiles visibles à l'écran.
+% -------------------------------------------------------
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{img/arena_combat.png}
+\caption{Prototype FPS Arena en conditions de jeu — rendu URP avec effets Bloom/neon, ennemis actifs et projectiles traceurs visibles.}
+\label{fig:arena}
+\end{figure}
+
+\paragraph*{Abréviations et variables utilisées dans ce rapport.}
+\begin{itemize}[leftmargin=1.8em, itemsep=1pt, topsep=4pt]
+    \item $\sigma$ — \textbf{Score de stress composite} du joueur ($0{,}0$ = aucun stress, $1{,}0$ = stress maximal). La zone de \textit{flow} idéale correspond à $0{,}35 \leq \sigma \leq 0{,}65$.
+    \item $\alpha$ — \textbf{Précision du joueur} : rapport entre les tirs ayant touché une cible et le total des tirs effectués ($\alpha \in [0,1]$, soit 0\% à 100\%).
+    \item \textbf{TTK} (\textit{Time-To-Kill}) — Temps moyen (en secondes) entre l'apparition d'un ennemi et son élimination par le joueur.
+    \item \textbf{Fenêtre} — Intervalle de collecte de 5~secondes utilisé par le système PDDA pour calculer $\sigma$ et prendre une décision de difficulté.
+    \item \textbf{spawn\_interval} — Intervalle (en secondes) entre l'apparition de deux ennemis successifs (plus il est court, plus la difficulté est élevée).
+    \item \textbf{max\_enemies} — Nombre maximum d'ennemis simultanément présents dans l'arène.
+    \item $\Delta Q$ — \textbf{Indice de confiance} de la Q-table : écart entre la valeur Q de la meilleure action et celle de la deuxième meilleure. $\Delta Q > 1{,}0$ indique une décision très certaine ; $\Delta Q < 0{,}3$ indique une incertitude de l'agent.
+\end{itemize}
+
+\subsection{Corpus de Données Collectées}
+
+L'ensemble des journaux de décision accumulés depuis le début du projet constitue le corpus d'analyse. Le Tableau~\ref{tab:corpus} résume les statistiques globales.
+
+\begin{table}[H]
+\centering
+\caption{Statistiques globales du corpus de journaux PDDA (mars--mai 2026).}
+\label{tab:corpus}
+\begin{tabularx}{\textwidth}{l r >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Indicateur} & \textbf{Valeur} & \textbf{Remarque} \\
+\midrule
+Fenêtres de décision totales & 2\,463 & 1 fenêtre = 5~secondes de jeu \\
+Sessions enregistrées & 58 & Joueur unique (même profil tout au long du projet) \\
+Jours de test & 12 & Mars--Mai 2026 \\
+Durée totale de jeu estimée & $\approx$ 3{,}4~h & $2463 \times 5$~s \\
+\midrule
+Contrôleur QL tabulaire & 1\,671~(67{,}8\%) & Actif depuis Phase~3 (24 avril 2026) \\
+Contrôleur symbolique (Phase~1) & 761~(30{,}9\%) & Données de référence des premières sessions \\
+Contrôleur ML (Phase~2)$^{\dagger}$ & 1~(0{,}04\%) & Non retenu comme contrôleur principal \\
+Fenêtres non étiquetées & 30~(1{,}2\%) & Anciens journaux sans métadonnées de contrôleur \\
+\bottomrule
+\multicolumn{3}{l}{\footnotesize $^{\dagger}$ La fenêtre unique a été produite par le modèle Random Forest initial. Le modèle Phase~2 a depuis été réentraîné}\\
+\multicolumn{3}{l}{\footnotesize \quad sur le corpus Phase~1 (761 fenêtres) ; XGBoost sélectionné (MAE~$=0{,}1139$) par validation croisée à 5~replis.}\\
+\end{tabularx}
+\end{table}
+
+\subsection{Évolution de la Zone de Flow — Validation de l'Impact du Q-Learning}
+
+La zone de \textit{flow} est définie selon Csikszentmihalyi~\cite{csikszentmihalyi1990} comme l'intervalle $0{,}35 \leq \sigma \leq 0{,}65$, correspondant à un équilibre entre compétence et challenge. Le Tableau~\ref{tab:flow} présente l'évolution quotidienne du taux de résidence dans cette zone.
+
+\begin{table}[H]
+\centering
+\caption{Évolution du taux de résidence dans la zone de flow par journée de test.}
+\label{tab:flow}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Date} & \textbf{Fenêtres} & \textbf{Flow (\%)} & \textbf{Stress faible (\%)} & \textbf{Stress élevé (\%)} \\
+\midrule
+14--29 mars 2026  & 396 & 0{,}0          & 100{,}0 & 0{,}0  \\
+1--3 avril 2026   & 395 & 0{,}0          & 100{,}0 & 0{,}0  \\
+23 avril 2026     & 120 & 0{,}0          & 100{,}0 & 0{,}0  \\
+\midrule
+24 avril 2026     & 205 & \textbf{58{,}5} & 37{,}6 & 3{,}9  \\
+28 avril 2026     & 254 & \textbf{50{,}8} & 41{,}3 & 7{,}9  \\
+29 avril 2026     & 219 & \textbf{59{,}8} & 38{,}4 & 1{,}8  \\
+30 avril 2026     & 631 & \textbf{43{,}4} & 43{,}3 & 13{,}3 \\
+2 mai 2026        & 243 & \textbf{38{,}3} & 53{,}1 & 8{,}6  \\
+\bottomrule
+\multicolumn{5}{l}{\footnotesize \textit{Note :} \textbf{Flow (\%)} = proportion de fenêtres où $0{,}35 \leq \sigma \leq 0{,}65$ (zone d'équilibre optimal).}\\
+\multicolumn{5}{l}{\footnotesize \quad \textbf{Stress faible (\%)} = $\sigma < 0{,}35$ (joueur sous-stimulé, difficulté insuffisante). \textbf{Stress élevé (\%)} = $\sigma > 0{,}65$ (risque de mort).}\\
+\multicolumn{5}{l}{\footnotesize \quad Le trait séparateur (\texttt{---}) marque le passage au contrôleur Q-Learning (24 avril 2026).}\\
+\end{tabular}
+\end{table}
+
+L'analyse révèle une rupture nette à partir du 24~avril~2026, coïncidant avec l'activation du contrôleur Q-Learning : le taux de résidence en zone de flow passe de 0\% à 50--60\%. Les sessions antérieures, utilisant le contrôleur symbolique, produisaient systématiquement un stress trop faible ($\sigma < 0{,}35$), indiquant une difficulté insuffisante pour ce profil de joueur. Cette transition constitue la principale validation de l'apport du Q-Learning.
+
+\subsection{Politique Apprise et Validation de la Q-Table}
+
+La politique issue de la Q-table entraînée est présentée dans le Tableau~\ref{tab:policy}. L'indice de confiance (écart entre la meilleure et la deuxième valeur~Q) quantifie la certitude de l'agent pour chaque état.
+
+\begin{table}[H]
+\centering
+\caption{Politique apprise par le Q-Learning — action optimale et indice de confiance ($\Delta Q$).}
+\label{tab:policy}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Niveau $\sigma$} & \textbf{Facile} & \textbf{Moyen} & \textbf{Difficile} & \textbf{$\Delta Q$ moy.} \\
+\midrule
+Très faible ($<0{,}20$)  & Intensifier & Intensifier & Intensifier & 2{,}022 \\
+Faible ($0{,}20$--$0{,}40$) & Intensifier & Intensifier & Intensifier & 0{,}839 \\
+Neutre ($0{,}40$--$0{,}60$) & Maintenir   & Intensifier & Alléger     & 0{,}329 \\
+Élevé ($0{,}60$--$0{,}80$)  & Alléger     & Alléger & Alléger & 0{,}650 \\
+Critique ($\geq 0{,}80$)   & Alléger  & Alléger & Alléger & 1{,}536 \\
+\bottomrule
+\multicolumn{5}{l}{\footnotesize \textit{Note :} \textbf{Facile/Moyen/Difficile} = niveau de difficulté courant au moment de la décision.}\\
+\multicolumn{5}{l}{\footnotesize \quad $\Delta Q$ moy. = écart moyen entre la meilleure valeur Q et la deuxième meilleure sur la ligne. $\Delta Q > 1{,}0$ : décision très certaine.}\\
+\end{tabular}
+\end{table}
+
+Les états aux extrêmes du spectre montrent une confiance élevée ($\Delta Q > 1{,}5$), reflétant l'abondance de données d'entraînement dans ces configurations. La politique est globalement cohérente : toute configuration de stress élevé ou critique conduit à un allègement, quel que soit le niveau de difficulté courant.
+
+\subsection{Distribution des Actions et Couverture des États}
+
+Sur les 791 fenêtres QL avec action étiquetée, la distribution des actions montre une préférence marquée pour le maintien de la difficulté (58{,}4\%), cohérente avec une moyenne de stress proche de la zone neutre ($\bar{\sigma} = 0{,}364$).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar, bar width=1.8cm,
+    width=10cm, height=6cm,
+    ylabel={Nombre de fenêtres},
+    symbolic x coords={Alléger, Maintenir, Intensifier},
+    xtick=data,
+    nodes near coords,
+    nodes near coords align={vertical},
+    ymin=0, ymax=550,
+    ymajorgrids=true, grid style=dashed,
+    title={Distribution des actions (791 fenêtres étiquetées, contrôleur QL)},
+    title style={font=\small},
+]
+\addplot[fill=blue!50, draw=blue!80] coordinates {
+    (Alléger,132) (Maintenir,462) (Intensifier,197)
+};
+\end{axis}
+\end{tikzpicture}
+\caption{Distribution des 791 décisions du contrôleur Q-Learning : \textit{alléger} 16{,}7\% (132 fenêtres), \textit{maintenir} 58{,}4\% (462), \textit{intensifier} 24{,}9\% (197). La prédominance du maintien est cohérente avec un stress moyen $\bar{\sigma} = 0{,}364$, proche de la frontière basse de la zone de \textit{flow}.}
+\label{fig:actions}
+\end{figure}
+
+Sur les 15 états possibles, 14 ont été visités. L'état~5 (stress \textit{faible} $\times$ difficulté \textit{difficile}) est le plus fréquent (17{,}7\% des visites), reflétant la trajectoire typique : le système intensifie jusqu'au plafond, le joueur s'adapte et maintient un stress modéré. Cet état présente paradoxalement l'indice de confiance le plus faible ($\Delta Q = 0{,}216$) parmi les états à forte fréquence, indiquant une incertitude de l'agent — compensée par le mécanisme anti-\textit{Ceiling Lock}.
+
+\subsection{Validation de la Formule de Stress — Corrélation Dégâts--$\sigma$}
+
+La formule de stress est validée par la corrélation positive entre les dégâts subis et le score $\sigma$ moyen (Tableau~\ref{tab:dmg-stress}), confirmant que la composante $d/15$ capture fidèlement la pression exercée.
+
+\begin{table}[H]
+\centering
+\caption{Stress moyen en fonction des dégâts subis par fenêtre (contrôleur QL, 1\,671 fenêtres).}
+\label{tab:dmg-stress}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Dégâts subis (HP)} & \textbf{Fenêtres} & \textbf{$\bar{\sigma}$ moyen} \\
+\midrule
+$d = 0$              & 1\,242 & 0{,}320 \\
+$1 \leq d \leq 10$   & 3      & 0{,}379 \\
+$11 \leq d \leq 25$  & 279    & 0{,}463 \\
+$d > 25$             & 147    & 0{,}556 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\newpage
+\subsection{Limitation de l'Apprentissage Hors-Ligne}
+
+La récompense moyenne reste constante à $0{,}1280$ sur les 30 épisodes d'entraînement. Ce comportement reflète la nature du \textit{batch RL} : dans un apprentissage hors-ligne sur données historiques, l'action choisie par l'agent n'affecte pas les transitions futures — celles-ci sont figées dans le corpus. La constance de la récompense ne signifie pas que l'apprentissage a échoué, mais reflète la non-séquentialité du protocole. Les valeurs Q convergent néanmoins vers des valeurs cohérentes grâce aux mises à jour de Bellman sur les transitions historiques~\cite{watkins1992, bellman1957}. Cette limitation est inhérente au \textit{batch RL} en général~\cite{ernst2005}. L'apprentissage en ligne (mise à jour en temps réel) sera expérimenté lors de la phase finale.
+
+\subsection{Validation de la Boucle de Télémétrie}
+
+L'analyse des 243 fenêtres du 2~mai~2026 confirme l'absence de fenêtres fantômes ($t_{\text{survie}} < 0{,}5$~s) et de morts récentes ($t_{\text{survie}} < 4{,}5$~s) : le temps de survie est invariablement $5{,}0$~s, validant le fonctionnement stable des gardes d'état implémentés au 2\textsuperscript{ème} rapport. La Figure~\ref{fig:terminal} illustre le log de ces requêtes : chaque ligne consigne les champs \texttt{acc} (précision $\alpha$), \texttt{dmg} (dégâts reçus en HP), \texttt{ttk} (temps moyen d'élimination), \texttt{stress} (score $\sigma$ calculé), les paramètres de difficulté retournés à Unity (\texttt{spawn}/\texttt{enemies}/\texttt{fronts}) et \texttt{S.acc} (précision cumulée sur la session). Le code \texttt{200 OK} confirme que chaque requête a été traitée avec succès.
+
+% -------------------------------------------------------
+% SCREENSHOT 3 — Terminal FastAPI avec requêtes /decide
+% Fichier : img/api_terminal.png
+% Comment prendre : lancer api_server.py dans un terminal,
+% puis lancer le jeu. Capturer le terminal après ~5 fenêtres
+% pour montrer les requêtes POST /decide traitées en temps réel.
+% -------------------------------------------------------
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{img/api_terminal.png}
+\caption{Terminal du serveur FastAPI — requêtes \texttt{POST /decide} traitées en temps réel, avec affichage du contrôleur actif, du score $\sigma$ et de l'action Q-Learning retournée à Unity.}
+\label{fig:terminal}
+\end{figure}
+
+\newpage
+% ==========================================================
+% 3. PROBLÈMES ET SOLUTIONS
+% ==========================================================
+\section{Problèmes Rencontrés et Solutions Apportées}
+\label{sec:problems}
+
+Le développement du système PDDA entre le deuxième rapport d'étape et ce troisième rapport a mis en évidence sept problèmes techniques distincts, résolus de manière incrémentale au fil des sessions de test. Cette section les documente en détail.
+
+\subsection{Blocage à Difficulté Maximale (\textit{Ceiling Lock})}
+\label{sec:ceiling}
+
+Le premier problème majeur identifié est le \textit{Ceiling Lock} : après avoir progressivement intensifié la difficulté jusqu'au plafond absolu (\texttt{max\_enemies = 15}, \texttt{spawn\_interval = 0{,}8~s}), l'agent Q-Learning sélectionnait l'action \textit{maintenir} de manière persistante, même lorsque le score de stress dépassait $\sigma > 0{,}55$. Ce comportement, observé pour la première fois lors des sessions du 30~avril~2026, a conduit à des blocages de 42~fenêtres consécutives, soit 210~secondes de difficulté maximale continue sans possibilité d'allègement automatique.
+
+L'origine de ce dysfonctionnement réside dans la distribution déséquilibrée des données d'entraînement : l'état \textit{stress faible $\times$ difficulté difficile} est sur-représenté dans le corpus (17{,}7~\% des visites), ce qui a conditionné l'agent à y associer une récompense positive pour l'action \textit{maintenir}. Pour corriger ce biais, trois mécanismes complémentaires ont été déployés. Premièrement, un \textit{reward shaping} a été appliqué en ajoutant le terme $-w_5 \cdot \max(0, \sigma - 0{,}60)$ à la fonction de récompense, pénalisant explicitement les états de stress supérieur à $0{,}60$ (Section~\ref{sec:ceiling} et équation~\ref{eq:reward}). Deuxièmement, une \textit{prior knowledge injection} a été réalisée en initialisant directement les valeurs Q des états à stress élevé ou critique pour garantir que l'action \textit{alléger} soit systématiquement préférée, quel que soit le niveau de difficulté courant. Troisièmement, un compteur anti-\textit{Ceiling Lock} a été introduit : après cinq fenêtres consécutives en difficulté maximale avec $\sigma > 0{,}50$, le système force un allègement indépendamment de la Q-table. Ces trois niveaux de correction ont réduit la durée maximale de blocage à $\leq 5$~fenêtres consécutives dans les sessions post-correction.
+
+\subsection{Sous-estimation du Stress en Situation de Fuite}
+
+Un deuxième problème a été identifié dans la formule de stress : un joueur qui se déplace activement pour fuir les ennemis sans les engager recevait un score $\sigma$ comparable à celui d'un joueur inactif, car les dégâts reçus ($d = 0$) et les éliminations ($\tau = 0$) produisaient tous deux un score bas. Ce comportement biaisait la décision vers l'intensification alors que le joueur était objectivement sous pression.
+
+La correction a été opérée sur deux fronts. D'une part, le seuil de saturation des dégâts a été abaissé de $d/50$ à $d/15$, rendant la formule significativement plus sensible aux petits dégâts subis lors des échanges courts. D'autre part, un détecteur de fuite a été ajouté comme mécanisme de surcharge : si les conditions $d > 0$, $\tau = 0$, $\alpha < 0{,}25$ et $t_{\text{survie}} \geq 4{,}5$~s sont simultanément vérifiées, le score $\sigma_{\text{base}}$ est amplifié par un facteur $\times 1{,}25$ auquel s'ajoute un plancher de $+0{,}10$, forçant le système à reconnaître l'état de fuite comme un état de stress élevé.
+
+\subsection{Réinitialisation Indésirable de la Difficulté après la Mort}
+
+Lors des premières sessions, le rechargement de la scène Unity consécutif à la mort du joueur provoquait une réinitialisation complète des variables de difficulté aux valeurs par défaut, annulant toute l'adaptation progressive accumulée. Le joueur recommençait systématiquement en difficulté facile, ce qui invalidait l'objectif de personnalisation continue du PDDA.
+
+La solution retenue consiste à déclarer les attributs critiques de \texttt{SpawnSettingsApplier} avec une portée \texttt{static} en C\#, les rendant persistants entre les rechargements de scène. Un paramètre \texttt{is\_restart} a été ajouté à la requête \texttt{POST /decide} afin que le serveur Python distingue un premier démarrage d'une reprise après mort, et calibre la difficulté initiale en conséquence plutôt que de repartir des paramètres par défaut.
+
+\subsection{Imprécision du Ratio de Précision ($\alpha > 1{,}0$)}
+
+Une anomalie intermittente a été observée dans les journaux de décision : le ratio de précision $\alpha$ prenait des valeurs supérieures à $1{,}0$, ce qui est mathématiquement impossible pour un rapport tirs réussis sur tirs effectués. Cette erreur provenait d'une \textit{race condition} entre les callbacks d'événements Unity : dans certaines configurations de tir rapide, le compteur de tirs réussis était incrémenté avant que le compteur de tirs effectués ne soit mis à jour, produisant une division par une valeur légèrement décalée.
+
+La correction a été implémentée à deux niveaux. Côté Unity, un \texttt{Clamp01} a été appliqué sur la valeur calculée de $\alpha$ avant son inclusion dans le snapshot. Côté Python, une garde défensive dans \texttt{api\_contract.py} valide que $\alpha \in [0, 1]$ et rejette silencieusement toute valeur hors plage, évitant ainsi toute propagation d'un signal corrompu vers la formule de stress.
+
+\subsection{Plage de Valence Émotionnelle Trop Étroite}
+
+Lors des premiers tests du module d'analyse émotionnelle, les scores de valence produits par MediaPipe étaient concentrés dans une plage très étroite ($v \approx 0{,}02$--$0{,}15$), rendant les seuils de détection ($v < 0{,}40$ pour la tension, $v > 0{,}60$ pour la détente) pratiquement inatteignables. Le module était de facto inactif dans la majorité des fenêtres malgré son intégration.
+
+Ce problème résultait de l'absence de calibration individuelle : les distances faciales brutes varient significativement selon la morphologie du visage et les conditions d'éclairage. Pour y remédier, un protocole de calibration automatique a été introduit : les dix premières frames capturées établissent un \textit{baseline} neutre propre au joueur. Toutes les mesures suivantes sont ensuite exprimées en delta par rapport à ce \textit{baseline}, amplifié d'un facteur $\times 3$ pour couvrir la plage $[0, 1]$ de manière exploitable. Ce mécanisme a permis de ramener les valeurs de valence dans une plage fonctionnelle dès les sessions du 28~avril~2026.
+
+\subsection{Oscillation de Difficulté (\textit{Ping-Pong})}
+\label{sec:pingpong}
+
+Un sixième problème, observé dans les journaux JSONL à partir de la session du 1\textsuperscript{er}~mai~2026, se manifeste par une alternance rapide et répétée entre les actions \textit{intensifier} et \textit{alléger} : la difficulté monte, puis redescend immédiatement à la fenêtre suivante, formant un cycle dit \textit{ping-pong}. L'analyse des journaux révèle que l'intervalle de spawn oscille entre $0{,}8$~s et $1{,}4$~s sur des blocs de deux à trois fenêtres consécutives, avec un score de stress $\sigma$ maintenu dans la plage $0{,}35$--$0{,}45$ tout au long de ces séquences.
+
+Ce comportement est dû à deux causes cumulatives. Premièrement, le score $\sigma \approx 0{,}40$ se situe exactement à la frontière entre les niveaux discrets \textit{faible} ($\sigma < 0{,}40$) et \textit{neutre} ($\sigma \geq 0{,}40$) de la Q-table. Un faible bruit sur la mesure (variation d'un point de dégâts ou d'un dixième de seconde de TTK) suffit à faire basculer l'état discret d'une fenêtre à l'autre, entraînant une alternance de décisions opposées. Deuxièmement, un mécanisme d'exploration aléatoire résiduel de $5$~\% était maintenu actif en mode inférence dans \texttt{ql\_controller.py}, introduisant ponctuellement des actions contraires à la politique apprise et amplifiant l'instabilité observable.
+
+La correction a été apportée sur deux fronts. D'une part, l'exploration aléatoire en mode inférence a été désactivée : la méthode \texttt{\_select\_action} n'applique désormais la politique $\varepsilon$-greedy que si \texttt{training\_mode = True}, garantissant une politique purement déterministe en production. D'autre part, un gel post-allègement (\textit{post-allège cooldown}) de deux fenêtres a été introduit dans \texttt{decide()} : après toute exécution de l'action \textit{alléger}, l'action \textit{intensifier} est bloquée (remplacée par \textit{maintenir}) pendant les deux fenêtres suivantes, soit dix secondes de stabilisation. Ce mécanisme, symétrique à celui déjà présent dans le contrôleur symbolique Phase~1, empêche le système de réintensifier immédiatement après un allègement, brisant structurellement le cycle oscillatoire.
+
+\subsection{Duplication des Seuils Critiques}
+
+Un problème de maintenabilité du code a été identifié : les seuils critiques du système (notamment les valeurs $\sigma = 0{,}35$, $\sigma = 0{,}65$, $\sigma = 0{,}80$) étaient définis indépendamment dans quatre fichiers Python distincts (\texttt{config.py}, \texttt{rule\_fuzzy\_controller.py}, \texttt{ql\_controller.py} et \texttt{train\_offline.py}). Toute modification d'un seuil nécessitait une mise à jour manuelle dans chacun de ces fichiers, avec un risque élevé d'incohérence et d'introduction de bugs silencieux.
+
+La solution a consisté à créer un module utilitaire centralisé \texttt{dda\_utils.py} qui expose les constantes partagées comme source de vérité unique. Les quatre fichiers ont été mis à jour pour importer leurs seuils depuis ce module, éliminant toute duplication. Cette refactorisation n'a aucun impact comportemental sur le système, mais améliore significativement sa maintenabilité à long terme.
+
+\newpage
+% ==========================================================
+% 4. CRITÈRES DE PERFORMANCE ET MÉTHODES D'ÉVALUATION
+% ==========================================================
+\section{Critères de Performance et Méthodes d'Évaluation}
+
+\subsection{Métriques de Performance côté Joueur}
+
+L'évaluation de la qualité du système PDDA repose sur cinq métriques de télémétrie mesurées en continu sur l'ensemble des sessions de test. Le score de stress moyen $\bar{\sigma} = 0{,}374$ reste en dessous de la cible de $0{,}50$, ce qui indique que le joueur testé est globalement sous-stimulé malgré les corrections apportées à la formule. Cette valeur reflète cependant une amélioration par rapport aux sessions antérieures au Q-Learning, où $\sigma$ était quasi-systématiquement inférieur à $0{,}35$. Le taux de résidence dans la zone de flow ($0{,}35 \leq \sigma \leq 0{,}65$) atteint 38 à 60~\% sur les sessions post-Q-Learning, avec une cible fixée à $> 50$~\%. Ces résultats sont détaillés dans le Tableau~\ref{tab:flow}.
+
+Le ratio de précision moyen $\bar{\alpha} = 85{,}8$~\% excède largement la fourchette cible de 40 à 70~\%, ce qui confirme que le profil du joueur testé est celui d'un joueur expert. Cette sur-performance de la précision explique en partie le score de stress inférieur à la cible : le joueur élimine les ennemis efficacement et reçoit peu de dégâts, maintenant mécaniquement $\sigma$ dans les valeurs basses. Le temps de survie est stable à $5{,}0$~s par fenêtre de décision, validant le bon fonctionnement des gardes d'état contre les fenêtres fantômes. Le temps moyen d'élimination (TTK) est mesuré à $\approx 2{,}8$~s, cohérent avec un joueur précis opérant à difficulté élevée.
+
+\subsection{Métriques de Performance côté Algorithme}
+
+Du côté de l'agent Q-Learning, la Q-table présente une confiance satisfaisante sur dix des quinze états possibles ($\Delta Q > 0{,}20$), et quatorze états sur quinze ont été visités au cours des sessions d'entraînement. L'état non visité (stress \textit{élevé} $\times$ difficulté \textit{facile}) correspond à une configuration peu probable étant donné le profil du joueur, ce qui n'affecte pas la qualité de la politique dans les configurations courantes. La stabilité du contrôleur est confirmée par l'absence d'oscillations détectées dans les journaux post-correction : le mécanisme de refroidissement post-allègement de deux fenêtres (hérité du contrôleur Phase~1) combiné au mécanisme anti-\textit{Ceiling Lock} maintient le système dans des transitions monotones. La durée maximale de blocage en \textit{Ceiling Lock} a été réduite à $\leq 5$~fenêtres consécutives, contre 42~fenêtres avant correction.
+
+\subsection{Protocole d'Évaluation}
+
+L'évaluation du système PDDA s'articule autour de trois axes complémentaires. L'axe quantitatif, actuellement en cours, consiste en l'analyse exhaustive des journaux JSONL accumulés depuis le début du projet : distribution des scores $\sigma$, évolution des paramètres de difficulté session par session, et corrélation entre les métriques de télémétrie et les décisions de l'agent. L'axe comparatif, prévu pour le rapport final, mettra en regard les trois contrôleurs (Phase~1 symbolique, Phase~2 XGBoost, Phase~3 Q-Learning tabulaire) sur un ensemble de sessions contrôlées avec conditions initiales identiques, afin de quantifier le gain apporté par chaque niveau d'intelligence du système. Enfin, l'axe subjectif, également prévu pour le rapport final, consistera en des questionnaires NASA-TLX administrés à des joueurs après chaque session, permettant de corréler le score de stress mesuré $\sigma$ avec le stress perçu et de valider la pertinence psychologique de la métrique instrumentale.
+
+\newpage
+% ==========================================================
+% RÉFÉRENCES
+% ==========================================================
+\begin{thebibliography}{99}
+
+\bibitem{hunicke2005}
+R. Hunicke,
+\textit{The Case for Dynamic Difficulty Adjustment in Games},
+Proceedings of ACE'05, ACM, pp.~429--433, 2005.
+
+\bibitem{sutton2018}
+R. S. Sutton et A. G. Barto,
+\textit{Reinforcement Learning: An Introduction},
+2\textsuperscript{e} édition, MIT Press, 2018.
+\newblock \url{http://incompleteideas.net/book/the-book-2nd.html}
+
+\bibitem{damastuti2024}
+N. Damastuti \textit{et al.},
+\textit{Dynamic Level of Difficulties Using Q-Learning and Fuzzy Logic},
+Journal of Game Design, 2024.
+
+\bibitem{mediapipe2019}
+C. Lugaresi \textit{et al.},
+\textit{MediaPipe: A Framework for Building Perception Pipelines},
+arXiv:1906.08172, 2019.
+\newblock \url{https://arxiv.org/abs/1906.08172}
+
+\bibitem{csikszentmihalyi1990}
+M. Csikszentmihalyi,
+\textit{Flow: The Psychology of Optimal Experience},
+Harper \& Row, 1990.
+
+\bibitem{watkins1992}
+C. J. C. H. Watkins et P. Dayan,
+\textit{Q-Learning},
+Machine Learning, vol.~8, pp.~279--292, 1992.
+\newblock \url{https://link.springer.com/article/10.1007/BF00992698}
+
+\bibitem{bellman1957}
+R. E. Bellman,
+\textit{Dynamic Programming},
+Princeton University Press, 1957.
+
+\bibitem{ernst2005}
+D. Ernst, P. Geurts, et L. Wehenkel,
+\textit{Tree-Based Batch Mode Reinforcement Learning},
+Journal of Machine Learning Research, vol.~6, pp.~503--556, 2005.
+\newblock \url{https://www.jmlr.org/papers/v6/ernst05a.html}
+
+\bibitem{kutt2023}
+K. Kutt, Ł. Ściga, et G. J. Nalepa,
+\textit{Emotion-based Dynamic Difficulty Adjustment in Video Games},
+IEEE Transactions on Games, 2023.
+
+\bibitem{zohaib2018}
+M. Zohaib,
+\textit{Dynamic Difficulty Adjustment (DDA) in Computer Games: A Review},
+Advances in Human-Computer Interaction, vol.~2018, Article~ID~5681652, 2018.
+\newblock \url{https://doi.org/10.1155/2018/5681652}
+
+\bibitem{fuchs2024}
+R. Fuchs, R. Gieseke, et A. Dockhorn,
+\textit{Personalized Dynamic Difficulty Adjustment --- Imitation Learning Meets Reinforcement Learning},
+arXiv preprint, 2024.
+
+\end{thebibliography}
+
+\end{document}
