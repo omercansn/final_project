@@ -267,10 +267,11 @@ $\bar{\sigma} < 0{,}35$ (joueur expert)           & $1{,}5$~s & 8 & 4 \\
 $0{,}35 \leq \bar{\sigma} \leq 0{,}65$ (neutre)  & $2{,}0$~s & 6 & 3 \\
 $\bar{\sigma} > 0{,}65$ (joueur en difficulté)    & $3{,}0$~s & 3 & 2 \\
 \bottomrule
-\multicolumn{4}{l}{\footnotesize \textit{Note :} \textbf{spawn\_interval} = intervalle (s) entre deux apparitions d'ennemis consécutifs (valeur faible = difficulté élevée).}\\
-\multicolumn{4}{l}{\footnotesize \quad \textbf{max\_enemies} = nombre maximum d'ennemis simultanément actifs dans l'arène. \textbf{Fronts actifs} = directions d'attaque simultanées.}\\
-\multicolumn{4}{l}{\footnotesize \quad $\bar{\sigma}$ est calculé sur l'ensemble des sessions précédentes enregistrées pour le joueur reconnu (distance euclidienne $< 0{,}05$).}\\
 \end{tabular}
+\vspace{3pt}
+\begin{minipage}{\linewidth}
+\footnotesize\textit{Note :} \textbf{spawn\_interval} = intervalle (en secondes) entre deux apparitions d'ennemis consécutifs ; valeur faible = difficulté élevée. \textbf{max\_enemies} = nombre maximum d'ennemis simultanément actifs. \textbf{Fronts actifs} = nombre de directions d'attaque simultanées. $\bar{\sigma}$ est calculé sur l'ensemble des sessions précédentes enregistrées pour le joueur reconnu (seuil de distance euclidienne $< 0{,}05$).
+\end{minipage}
 \end{table}
 
 \subsection{Interface de Jeu (HUD)}
@@ -344,9 +345,11 @@ Contrôleur symbolique (Phase~1) & 761~(30{,}9\%) & Données de référence des 
 Contrôleur ML (Phase~2)$^{\dagger}$ & 1~(0{,}04\%) & Non retenu comme contrôleur principal \\
 Fenêtres non étiquetées & 30~(1{,}2\%) & Anciens journaux sans métadonnées de contrôleur \\
 \bottomrule
-\multicolumn{3}{l}{\footnotesize $^{\dagger}$ La fenêtre unique a été produite par le modèle Random Forest initial. Le modèle Phase~2 a depuis été réentraîné}\\
-\multicolumn{3}{l}{\footnotesize \quad sur le corpus Phase~1 (761 fenêtres) ; XGBoost sélectionné (MAE~$=0{,}1139$) par validation croisée à 5~replis.}\\
 \end{tabularx}
+\vspace{3pt}
+\begin{minipage}{\linewidth}
+\footnotesize$^{\dagger}$ La fenêtre unique a été produite par le modèle Random Forest initial. Le modèle Phase~2 a depuis été réentraîné sur le corpus Phase~1 (761 fenêtres) ; XGBoost a été sélectionné (MAE~$=0{,}1139$) par validation croisée à 5~replis. Ce modèle sera évalué dans le rapport final.
+\end{minipage}
 \end{table}
 
 \subsection{Évolution de la Zone de Flow — Validation de l'Impact du Q-Learning}
@@ -371,10 +374,11 @@ La zone de \textit{flow} est définie selon Csikszentmihalyi~\cite{csikszentmiha
 30 avril 2026     & 631 & \textbf{43{,}4} & 43{,}3 & 13{,}3 \\
 2 mai 2026        & 243 & \textbf{38{,}3} & 53{,}1 & 8{,}6  \\
 \bottomrule
-\multicolumn{5}{l}{\footnotesize \textit{Note :} \textbf{Flow (\%)} = proportion de fenêtres où $0{,}35 \leq \sigma \leq 0{,}65$ (zone d'équilibre optimal).}\\
-\multicolumn{5}{l}{\footnotesize \quad \textbf{Stress faible (\%)} = $\sigma < 0{,}35$ (joueur sous-stimulé, difficulté insuffisante). \textbf{Stress élevé (\%)} = $\sigma > 0{,}65$ (risque de mort).}\\
-\multicolumn{5}{l}{\footnotesize \quad Le trait séparateur (\texttt{---}) marque le passage au contrôleur Q-Learning (24 avril 2026).}\\
 \end{tabular}
+\vspace{3pt}
+\begin{minipage}{\linewidth}
+\footnotesize\textit{Note :} \textbf{Flow (\%)} = proportion de fenêtres où $0{,}35 \leq \sigma \leq 0{,}65$ (zone d'équilibre optimal). \textbf{Stress faible (\%)} = $\sigma < 0{,}35$ (joueur sous-stimulé, difficulté insuffisante). \textbf{Stress élevé (\%)} = $\sigma > 0{,}65$ (risque de mort). Le trait séparateur marque l'activation du contrôleur Q-Learning (24 avril 2026).
+\end{minipage}
 \end{table}
 
 L'analyse révèle une rupture nette à partir du 24~avril~2026, coïncidant avec l'activation du contrôleur Q-Learning : le taux de résidence en zone de flow passe de 0\% à 50--60\%. Les sessions antérieures, utilisant le contrôleur symbolique, produisaient systématiquement un stress trop faible ($\sigma < 0{,}35$), indiquant une difficulté insuffisante pour ce profil de joueur. Cette transition constitue la principale validation de l'apport du Q-Learning.
@@ -397,9 +401,11 @@ Neutre ($0{,}40$--$0{,}60$) & Maintenir   & Intensifier & Alléger     & 0{,}329
 Élevé ($0{,}60$--$0{,}80$)  & Alléger     & Alléger & Alléger & 0{,}650 \\
 Critique ($\geq 0{,}80$)   & Alléger  & Alléger & Alléger & 1{,}536 \\
 \bottomrule
-\multicolumn{5}{l}{\footnotesize \textit{Note :} \textbf{Facile/Moyen/Difficile} = niveau de difficulté courant au moment de la décision.}\\
-\multicolumn{5}{l}{\footnotesize \quad $\Delta Q$ moy. = écart moyen entre la meilleure valeur Q et la deuxième meilleure sur la ligne. $\Delta Q > 1{,}0$ : décision très certaine.}\\
 \end{tabular}
+\vspace{3pt}
+\begin{minipage}{\linewidth}
+\footnotesize\textit{Note :} \textbf{Facile / Moyen / Difficile} = niveau de difficulté courant au moment de la décision. $\Delta Q$ moy.\ = écart moyen entre la meilleure valeur Q et la deuxième meilleure sur la ligne : $\Delta Q > 1{,}0$ indique une décision très certaine, $\Delta Q < 0{,}3$ une incertitude de l'agent.
+\end{minipage}
 \end{table}
 
 Les états aux extrêmes du spectre montrent une confiance élevée ($\Delta Q > 1{,}5$), reflétant l'abondance de données d'entraînement dans ces configurations. La politique est globalement cohérente : toute configuration de stress élevé ou critique conduit à un allègement, quel que soit le niveau de difficulté courant.
@@ -562,6 +568,7 @@ L'évaluation du système PDDA s'articule autour de trois axes complémentaires.
 R. Hunicke,
 \textit{The Case for Dynamic Difficulty Adjustment in Games},
 Proceedings of ACE'05, ACM, pp.~429--433, 2005.
+\newblock \url{https://dl.acm.org/doi/10.1145/1178477.1178573}
 
 \bibitem{sutton2018}
 R. S. Sutton et A. G. Barto,
