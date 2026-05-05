@@ -106,21 +106,14 @@ class PDDAConfig:
         ):
             base_stress = min(1.0, base_stress * 1.25 + 0.10)
 
-        # Kamera etkisini bir Multiplier/Additive olarak ekleme
+        # Kamera etkisi: ağırlıklı ortalama (simetrik, saldırgan katsayı yok)
+        # val_cam = 0.0 → çok mutlu/rahat (sigma hafifçe düşer)
+        # val_cam = 1.0 → çok gergin/sinirli (sigma hafifçe yükselir)
         final_stress = base_stress
-        
+
         if use_camera:
-            # Valence: 1.0 (Çok mutlu/Rahat), 0.0 (Kızgın/Gergin)
-            # Eğer valence 0.4'ün altındaysa (Gergin/Fruste), stresi %50 artır
-            if state.valence < 0.4:
-                final_stress = base_stress * 1.5 + 0.2
-            # Eğer valence 0.6'nın üzerindeyse (Çok rahat/Mutlu), stresi %30 azalt
-            elif state.valence > 0.6:
-                final_stress = base_stress * 0.7 - 0.1
-            else:
-                # Nötr ise ufak kameranın kendi ham ağırlığını baz al
-                val_cam = 1.0 - state.valence
-                final_stress = base_stress * (1 - w_cam) + val_cam * w_cam
+            val_cam = 1.0 - state.valence
+            final_stress = base_stress * (1 - w_cam) + val_cam * w_cam
                 
         return min(1.0, max(0.0, final_stress))
 

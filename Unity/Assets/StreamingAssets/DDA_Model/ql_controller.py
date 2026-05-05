@@ -217,6 +217,11 @@ class QLearningController:
         _CEILING_HOLD_LIMIT = 5  # Seuil de déclenchement
         self._ceiling_limit = _CEILING_HOLD_LIMIT
 
+        # Gel post-allègement : interdit d'intensifier pendant N fenêtres
+        # après un allègement pour éviter l'oscillation ping-pong.
+        self._post_allege_cooldown: int = 0
+        self._post_allege_freeze: int = 2
+
         # État précédent pour la mise à jour Q
         self._prev_state_idx: int | None = None
         self._prev_action: int | None = None
@@ -275,13 +280,8 @@ class QLearningController:
         Returns:
             Indice de l'action sélectionnée [0, 2].
         """
-        if self._training_mode:
-            if np.random.random() < self._epsilon:
-                return np.random.randint(N_ACTIONS)
-        else:
-            # Oyuncuyu kısır döngüden (Stuck Lock) kurtaracak kalıcı %5 ihtimallik break
-            if np.random.random() < 0.05:
-                return np.random.randint(N_ACTIONS)
+        if self._training_mode and np.random.random() < self._epsilon:
+            return np.random.randint(N_ACTIONS)
         return int(np.argmax(self.q_table[state_idx]))
 
     def _apply_action(
@@ -386,6 +386,12 @@ class QLearningController:
         # Sélectionner l'action via la politique
         action = self._select_action(current_state)
 
+        # --- Gel post-allègement (anti ping-pong) ---
+        if self._post_allege_cooldown > 0:
+            if action == 2:  # Bloquer "intensifier" pendant le gel
+                action = 1   # Forcer "maintenir"
+            self._post_allege_cooldown -= 1
+
         # --- Anti-Ceiling-Lock amélioré ---
         at_max_difficulty = (d_idx == N_DIFF - 1)  # "difficile"
 
@@ -406,6 +412,10 @@ class QLearningController:
                 self._ceiling_hold_count = 0
         else:
             self._ceiling_hold_count = 0
+
+        # Déclencher le gel si on vient d'alléger
+        if action == 0:
+            self._post_allege_cooldown = self._post_allege_freeze
 
         result = self._apply_action(action, current)
 

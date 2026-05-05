@@ -43,22 +43,33 @@ _MODEL_DIR = Path(__file__).resolve().parent / "models"
 
 
 def load_jsonl(path: Path) -> pd.DataFrame:
-    """Charger le journal JSONL en DataFrame pandas.
+    """Charger le journal JSONL en DataFrame pandas — Phase 1 uniquement.
+
+    Seules les fenêtres produites par le contrôleur symbolique Phase 1
+    (source='api') sont retenues comme corpus d'entraînement. Ce filtre
+    garantit que les étiquettes (before/after) sont cohérentes et issues
+    d'une politique déterministe unique, évitant le biais d'un mélange
+    avec les décisions Q-Learning (Phase 3).
 
     Chaque ligne contient : ts, window, state{accuracy, damage_taken,
     time_to_kill, survival_time}, before{spawn_interval,
-    max_active_enemies, active_spawn_points?}, after{…}, source?.
+    max_active_enemies, active_spawn_points?}, after{…}, source.
 
     Returns:
         DataFrame avec les colonnes aplaties (préfixe state_, before_, after_).
     """
     rows: list[dict] = []
+    skipped = 0
     with path.open("r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line:
                 continue
             obj = json.loads(line)
+            # Filtrer : conserver uniquement les décisions Phase 1 (contrôleur symbolique)
+            if obj.get("source") != "api":
+                skipped += 1
+                continue
             flat: dict = {
                 "window": obj.get("window", 0),
             }
@@ -68,6 +79,8 @@ def load_jsonl(path: Path) -> pd.DataFrame:
                 for k, v in sub.items():
                     flat[f"{prefix}_{k}"] = v
             rows.append(flat)
+
+    print(f"       Fenêtres ignorées (non Phase 1) : {skipped}")
 
     df = pd.DataFrame(rows)
 
@@ -113,11 +126,14 @@ def build_features(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, list[str],
     """
     # --- Caractéristiques de base ---
     df = df.copy()
+    # Formule sigma v3 — cohérente avec third_report.tex (eq. sigma)
+    # w_dmg=0.35 (d/15), w_ttk=0.20 (τ/4), w_acc=0.15 ; normalisé par la somme
+    w_dmg, w_ttk, w_acc = 0.35, 0.20, 0.15
     df["sigma"] = (
-        0.45 * np.minimum(1.0, df["state_damage_taken"] / 50.0)
-        + 0.30 * np.minimum(1.0, df["state_time_to_kill"] / 8.0)
-        + 0.25 * np.maximum(0.0, 1.0 - df["state_accuracy"])
-    )
+        w_dmg * np.minimum(1.0, df["state_damage_taken"] / 15.0)
+        + w_ttk * np.minimum(1.0, df["state_time_to_kill"] / 4.0)
+        + w_acc * np.maximum(0.0, 1.0 - df["state_accuracy"])
+    ) / (w_dmg + w_ttk + w_acc)
 
     # Variation des dégâts par rapport à la fenêtre précédente
     df["delta_damage"] = df["state_damage_taken"].diff().fillna(0.0)
