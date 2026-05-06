@@ -91,8 +91,11 @@ class PDDAConfig:
         base_weight = w_acc + w_dmg + w_ttk
 
         if base_weight > 0:
-            # 25→15 hp: küçük kaçma hasarları (5-10 hp) daha güçlü sinyal üretiyor
-            val_dmg = min(1.0, state.damage_taken / 15.0) if use_dmg else 0.0
+            # 5 HP deadzone: grazes/bumps (≤5 HP) are ignored entirely.
+            # Normalise over 20 HP instead of 15 so that moderate hits at
+            # high difficulty don't immediately spike sigma to "élevé".
+            raw_dmg = max(0.0, state.damage_taken - 5.0)
+            val_dmg = min(1.0, raw_dmg / 20.0) if use_dmg else 0.0
             val_ttk = min(1.0, state.time_to_kill / 4.0) if (use_ttk and state.time_to_kill > 0) else 0.0
             val_acc = max(0.0, 1.0 - state.accuracy) if use_acc else 0.0
             base_stress = (w_dmg * val_dmg + w_ttk * val_ttk + w_acc * val_acc) / base_weight
@@ -106,21 +109,14 @@ class PDDAConfig:
         ):
             base_stress = min(1.0, base_stress * 1.25 + 0.10)
 
-        # Kamera etkisini bir Multiplier/Additive olarak ekleme
+        # Kamera etkisi: ağırlıklı ortalama (simetrik, saldırgan katsayı yok)
+        # val_cam = 0.0 → çok mutlu/rahat (sigma hafifçe düşer)
+        # val_cam = 1.0 → çok gergin/sinirli (sigma hafifçe yükselir)
         final_stress = base_stress
-        
+
         if use_camera:
-            # Valence: 1.0 (Çok mutlu/Rahat), 0.0 (Kızgın/Gergin)
-            # Eğer valence 0.4'ün altındaysa (Gergin/Fruste), stresi %50 artır
-            if state.valence < 0.4:
-                final_stress = base_stress * 1.5 + 0.2
-            # Eğer valence 0.6'nın üzerindeyse (Çok rahat/Mutlu), stresi %30 azalt
-            elif state.valence > 0.6:
-                final_stress = base_stress * 0.7 - 0.1
-            else:
-                # Nötr ise ufak kameranın kendi ham ağırlığını baz al
-                val_cam = 1.0 - state.valence
-                final_stress = base_stress * (1 - w_cam) + val_cam * w_cam
+            val_cam = 1.0 - state.valence
+            final_stress = base_stress * (1 - w_cam) + val_cam * w_cam
                 
         return min(1.0, max(0.0, final_stress))
 

@@ -31,6 +31,10 @@ from schemas import DifficultyParams, TelemetryWindow
 # Chemin par défaut de la Q-table exportée
 _DEFAULT_QTABLE_PATH = Path(__file__).resolve().parent / "models" / "q_table.json"
 
+# Version de la Q-table — incrémenter à chaque changement de discrétisation.
+# Un fichier q_table.json avec une version différente est réinitialisé automatiquement.
+QTABLE_VERSION = "3.0"
+
 # --- Constantes de discrétisation ---
 
 # Seuils du score de stress σ (5 niveaux)
@@ -38,8 +42,8 @@ _SIGMA_BINS = [0.0, 0.20, 0.40, 0.60, 0.80, 1.01]
 _SIGMA_LABELS = ["tres_faible", "faible", "neutre", "eleve", "critique"]
 
 # Seuils de la difficulté courante normalisée (3 niveaux)
-# basés sur le spawn_interval : bas (rapide) → moyen → haut (lent)
-_DIFF_BINS = [0.0, 0.35, 0.65, 1.01]
+# basés sur une combinaison pondérée des 3 paramètres (spawn + enemies + spawns)
+_DIFF_BINS = [0.0, 0.30, 0.48, 1.01]
 _DIFF_LABELS = ["facile", "moyen", "difficile"]
 
 # Espace d'actions (3 actions composées)
@@ -65,6 +69,7 @@ W_SURVIVAL = 0.20           # w1 — récompense la survie
 W_DEATH = 0.30              # w2 — pénalise la mort
 W_ACCURACY = 0.10           # w3 — récompense l'engagement (précision)
 W_FLOW = 0.50               # w4 — pénalise l'écart au flow (|σ − 0,50|) (Priorité MAX)
+W_LOW_BAND = 0.20           # w6 — pénalise σ trop bas (<0.30), empêche alléger en sous-stimulation
 
 
 # =====================================================================
@@ -72,30 +77,32 @@ W_FLOW = 0.50               # w4 — pénalise l'écart au flow (|σ − 0,50|) 
 # =====================================================================
 
 
-_last_smoothed_sigma = 0.5
-
-def compute_sigma(state: TelemetryWindow, smoothing_factor: float = 0.6) -> float:
+def compute_sigma(state: TelemetryWindow, smoothed_sigma: float, smoothing_factor: float = 0.5) -> float:
     """Calculer le score de stress composite σ ∈ [0, 1] avec lissage (EMA).
 
-    Utilise les poids dynamiques configurés via l'interface Unity.
-    Le lissage (EMA) évite les sauts brusques dus à la réinitialisation
-    des fenêtres toutes les 5 secondes.
+    Le lissage est appliqué sur la valeur précédente passée en paramètre
+    (évite le module-level global qui polluait l'état entre sessions).
+
+    En cas de mort (survival_time < 4.5s), retourne 1.0 sans contaminer
+    l'historique EMA : la prochaine fenêtre repartira de raw_sigma.
+
+    Args:
+        state: Fenêtre de télémétrie courante.
+        smoothed_sigma: Valeur EMA de la fenêtre précédente.
+        smoothing_factor: Poids de l'historique (0.6 = 60% passé, 40% nouveau).
+
+    Returns:
+        Tuple (sigma_retourné, nouvel_état_EMA).
     """
-    global _last_smoothed_sigma
-    
     raw_sigma = PDDAConfig.get_dynamic_sigma(state, 0.30, 0.35, 0.20, 0.15)
-    
-    # 2. Ölüm Durumu Override
-    # Eğer oyuncu öldüyse survival_time 4.5'ten düşüktür/0'a yakındır.
-    # O anda zorluğun anında azalması için Stresi 1.0 (Kritik/Max Stres) yapalım.
+
+    # Mort détectée : retourner 1.0 pour forcer l'allègement immédiat,
+    # mais NE PAS injecter 1.0 dans l'EMA — on repart de raw_sigma la prochaine fois.
     if state.survival_time < 4.5:
-        _last_smoothed_sigma = 1.0
-        return 1.0
-        
-    # Appliquer le lissage exponentiel (EMA)
-    # 60% d'historique + 40% de nouvelle donnée
-    _last_smoothed_sigma = smoothing_factor * _last_smoothed_sigma + (1.0 - smoothing_factor) * raw_sigma
-    return _last_smoothed_sigma
+        return 1.0, raw_sigma
+
+    new_smoothed = smoothing_factor * smoothed_sigma + (1.0 - smoothing_factor) * raw_sigma  # 0.5 → faster reaction to stress changes
+    return new_smoothed, new_smoothed
 
 
 def discretize_sigma(sigma: float) -> int:
@@ -109,15 +116,26 @@ def discretize_sigma(sigma: float) -> int:
 def discretize_difficulty(current: DifficultyParams, cfg: PDDAConfig) -> int:
     """Convertir la difficulté courante en indice discret [0, 2].
 
-    La normalisation est basée sur le spawn_interval :
-        0.0 = difficulté min (spawn lent)
-        1.0 = difficulté max (spawn rapide)
+    Utilise une combinaison pondérée des 3 paramètres pour refléter la
+    difficulté ressentie par le joueur — l'ancienne version (spawn seul)
+    classait 10 ennemis + spawn moyen comme « moyen » et court-circuitait
+    le Ceiling-Lock.
+
+    Poids : spawn_interval 40% · max_enemies 45% · spawn_points 15%
     """
-    # 1.0'dan çıkararak sistemi tersine çeviriyoruz ki hızlı spawn = yüksek zorluk!
-    norm = 1.0 - (current.spawn_interval - cfg.min_spawn_interval) / (
+    norm_spawn = 1.0 - (current.spawn_interval - cfg.min_spawn_interval) / (
         cfg.max_spawn_interval - cfg.min_spawn_interval + 1e-9
     )
+    norm_enemies = (current.max_active_enemies - cfg.min_active_enemies) / (
+        cfg.max_active_enemies - cfg.min_active_enemies + 1e-9
+    )
+    norm_spawns = (current.active_spawn_points - cfg.min_active_spawn_points) / (
+        cfg.max_active_spawn_points - cfg.min_active_spawn_points + 1e-9
+    )
+
+    norm = 0.40 * norm_spawn + 0.45 * norm_enemies + 0.15 * norm_spawns
     norm = max(0.0, min(1.0, norm))
+
     for i in range(N_DIFF):
         if norm < _DIFF_BINS[i + 1]:
             return i
@@ -134,29 +152,18 @@ def compute_reward(
     sigma: float,
     is_dead: bool,
 ) -> float:
-    """Calculer la récompense selon la formule du 2ème rapport.
+    """Calculer la récompense.
 
-    r_t = w1 · S_norm − w2 · 𝟙_mort + w3 · α − w4 · |σ − 0,50|
-         − w5 · max(0, σ − 0,60)
+    r_t = w1·S_norm − w2·𝟙_mort + w3·α − w4·|σ−0.50|
+         − w5·max(0, σ−0.60) − w6·max(0, 0.30−σ)
 
-    Le dernier terme (w5) est une pénalité supplémentaire pour
-    le stress élevé (σ > 0,60), empêchant le système de rester
-    bloqué à difficulté maximale quand le joueur est en difficulté
-    (problème de "Ceiling Lock" observé dans les logs).
-
-    Args:
-        state: Télémétrie de la fenêtre courante.
-        sigma: Score de stress calculé.
-        is_dead: True si le joueur est mort (survival_time < 0.5s).
-
-    Returns:
-        Valeur de récompense (plus élevée = meilleur état de jeu).
+    w5 (upper_band): empêche le Ceiling Lock (σ trop haut à diff max).
+    w6 (lower_band): empêche d'alléger quand le joueur est sous-stimulé
+                     (σ < 0.30), corrige le biais "alléger par défaut".
     """
-    # Survie normalisée sur la fenêtre de 5 secondes
     s_norm = min(1.0, state.survival_time / 5.0)
-
-    # Pénalité de bande supérieure : croit linéairement au-delà de σ=0.60
     upper_band_penalty = max(0.0, sigma - 0.60) * 0.40
+    lower_band_penalty = max(0.0, 0.30 - sigma) * W_LOW_BAND
 
     reward = (
         W_SURVIVAL * s_norm
@@ -164,6 +171,7 @@ def compute_reward(
         + W_ACCURACY * state.accuracy
         - W_FLOW * abs(sigma - 0.50)
         - upper_band_penalty
+        - lower_band_penalty
     )
     return reward
 
@@ -222,6 +230,15 @@ class QLearningController:
         self._post_allege_cooldown: int = 0
         self._post_allege_freeze: int = 2
 
+        # Hysteresis anti-spike : à difficulté élevée, exige N fenêtres
+        # consécutives de stress élevé avant d'alléger réellement.
+        # Un seul coup reçu ne doit pas faire chuter la difficulté.
+        self._high_stress_count: int = 0
+        self._high_stress_needed: int = 2  # 2 × 5s = 10s de stress soutenu
+
+        # EMA state — instance-level pour éviter la pollution entre sessions.
+        self._smoothed_sigma: float = 0.5
+
         # État précédent pour la mise à jour Q
         self._prev_state_idx: int | None = None
         self._prev_action: int | None = None
@@ -230,14 +247,62 @@ class QLearningController:
         if self._qtable_path.exists() and not training_mode:
             self._load_qtable()
         else:
-            # Initialisation optimiste pour encourager l'exploration
             self.q_table = np.full((N_STATES, N_ACTIONS), 0.5)
+            self._inject_priors()
             print(f"[QLearning] Q-table initialisée ({N_STATES}×{N_ACTIONS})")
 
+    def _inject_priors(self) -> None:
+        """Injecter des connaissances métiers dans la Q-table fraîche.
+
+        Logique basée sur la discrétisation v3.0 :
+          sigma très_faible/faible + facile/moyen/difficile → intensifier
+          sigma neutre + facile → intensifier légèrement
+          sigma neutre + moyen  → maintenir (flow zone)
+          sigma neutre + difficile → alléger légèrement
+          sigma élevé/critique  → alléger (plus fort à diff haute)
+        """
+        # très_faible (0): toujours intensifier, peu importe la difficulté courante
+        self.q_table[state_index(0, 0), 2] += 2.0
+        self.q_table[state_index(0, 1), 2] += 2.0
+        self.q_table[state_index(0, 2), 2] += 1.5  # FIXE: intensifier même à diff haute
+
+        # faible (1): intensifier dans tous les cas
+        self.q_table[state_index(1, 0), 2] += 1.5
+        self.q_table[state_index(1, 1), 2] += 1.0  # était 0.5 → renforcé
+        self.q_table[state_index(1, 2), 2] += 0.8  # FIXE: était MAINTAIN → now intensify
+
+        # neutre (2): flow zone — adapter selon la difficulté courante
+        self.q_table[state_index(2, 0), 2] += 0.5  # facile → pousser un peu
+        self.q_table[state_index(2, 1), 1] += 1.0  # moyen  → maintenir (optimal)
+        self.q_table[state_index(2, 2), 0] += 0.5  # difficile → alléger légèrement
+
+        # élevé (3) et critique (4) → alléger, force croissante avec difficulté
+        for d in range(N_DIFF):
+            self.q_table[state_index(3, d), 0] += 1.0 + d * 0.5
+            self.q_table[state_index(4, d), 0] += 2.0 + d * 0.5
+
+        print("[QLearning] Priors injectes (v3.0).")
+
     def _load_qtable(self) -> None:
-        """Charger la Q-table depuis un fichier JSON."""
+        """Charger la Q-table depuis un fichier JSON.
+
+        Si la version enregistrée ne correspond pas à QTABLE_VERSION
+        (ex : après un changement de discrétisation), la Q-table est
+        réinitialisée avec les priors actuels plutôt que chargée.
+        """
         with self._qtable_path.open("r", encoding="utf-8") as f:
             data = json.load(f)
+
+        saved_version = data.get("version", "1.0")
+        if saved_version != QTABLE_VERSION:
+            print(
+                f"[QLearning] Version Q-table obsolete ({saved_version} -> {QTABLE_VERSION}). "
+                "Reinitialisation avec priors v2.0."
+            )
+            self.q_table = np.full((N_STATES, N_ACTIONS), 0.5)
+            self._inject_priors()
+            return
+
         self.q_table = np.array(data["q_table"])
         print(
             f"[QLearning] Q-table chargée : {self._qtable_path.name} "
@@ -252,6 +317,7 @@ class QLearningController:
         """
         self._qtable_path.parent.mkdir(parents=True, exist_ok=True)
         data = {
+            "version": QTABLE_VERSION,
             "q_table": self.q_table.tolist(),
             "n_states": N_STATES,
             "n_actions": N_ACTIONS,
@@ -289,41 +355,57 @@ class QLearningController:
     ) -> DifficultyParams:
         """Appliquer l'action choisie aux paramètres de difficulté.
 
+        Chaque paramètre change de façon stochastique indépendante (70 %)
+        pour varier le ressenti en jeu : parfois seuls les ennemis bougent,
+        parfois seul l'intervalle de spawn, etc. Au moins 1 paramètre
+        est garanti de changer sur alléger/intensifier.
+
         Actions :
-            0 (alléger)    : +Δ spawn, −Δ enemies, −1 spawn_point
+            0 (alléger)    : +Δ spawn, −Δ enemies, −1 spawn_point (stochastique)
             1 (maintenir)  : aucun changement
-            2 (intensifier): −Δ spawn, +Δ enemies, +1 spawn_point
-
-        Args:
-            action: Indice de l'action [0, 2].
-            current: Paramètres de difficulté courants.
-
-        Returns:
-            Paramètres mis à jour et écrêtés.
+            2 (intensifier): −Δ spawn, +Δ enemies, +1 spawn_point (stochastique)
         """
-        if action == 0:  # Alléger
-            spawn = current.spawn_interval + self.cfg.max_spawn_delta
-            enemies = current.max_active_enemies - self.cfg.max_enemy_delta
-            spawns = current.active_spawn_points - 1
-        elif action == 2:  # Intensifier
-            spawn = current.spawn_interval - self.cfg.max_spawn_delta
-            enemies = current.max_active_enemies + self.cfg.max_enemy_delta
-            spawns = current.active_spawn_points + 1
-        else:  # Maintenir
-            spawn = current.spawn_interval
-            enemies = current.max_active_enemies
-            spawns = current.active_spawn_points
+        if action == 1:
+            return current
 
-        # Écrêtage par les bornes de sécurité
+        # Sélection stochastique des paramètres à modifier
+        rng = np.random.random
+        p = 0.70
+        ch_spawn = rng() < p
+        ch_enemies = rng() < p
+        ch_spawns = rng() < p
+        # Au moins un paramètre doit changer
+        if not (ch_spawn or ch_enemies or ch_spawns):
+            ch_enemies = True
+
+        spawn = current.spawn_interval
+        enemies = current.max_active_enemies
+        spawns = current.active_spawn_points
+
+        if action == 0:  # Alléger
+            if ch_spawn:
+                spawn += self.cfg.max_spawn_delta
+            if ch_enemies:
+                enemies -= self.cfg.max_enemy_delta
+            if ch_spawns:
+                spawns -= 1
+        else:  # Intensifier
+            if ch_spawn:
+                spawn -= self.cfg.max_spawn_delta
+            if ch_enemies:
+                enemies += self.cfg.max_enemy_delta
+            if ch_spawns:
+                spawns += 1
+
         spawn = max(self.cfg.min_spawn_interval, min(self.cfg.max_spawn_interval, spawn))
         enemies = max(self.cfg.min_active_enemies, min(self.cfg.max_active_enemies, enemies))
-        spawns = max(2, min(6, spawns))
+        spawns = max(self.cfg.min_active_spawn_points, min(self.cfg.max_active_spawn_points, spawns))
 
         return replace(
             current,
-            spawn_interval=spawn,
-            max_active_enemies=enemies,
-            active_spawn_points=spawns,
+            spawn_interval=round(spawn, 3),
+            max_active_enemies=int(enemies),
+            active_spawn_points=int(spawns),
         )
 
     def update(self, reward: float, next_state_idx: int) -> None:
@@ -372,7 +454,7 @@ class QLearningController:
             return current
 
         # Calculer σ et discrétiser l'état
-        sigma = compute_sigma(state)
+        sigma, self._smoothed_sigma = compute_sigma(state, self._smoothed_sigma)
         s_idx = discretize_sigma(sigma)
         d_idx = discretize_difficulty(current, self.cfg)
         current_state = state_index(s_idx, d_idx)
@@ -392,25 +474,48 @@ class QLearningController:
                 action = 1   # Forcer "maintenir"
             self._post_allege_cooldown -= 1
 
-        # --- Anti-Ceiling-Lock amélioré ---
-        at_max_difficulty = (d_idx == N_DIFF - 1)  # "difficile"
+        # --- Hysteresis + Anti-Ceiling-Lock ---
+        # Activate for moyen AND difficile: a player stressed at 8 enemies
+        # deserves the same spike-protection as one stressed at 12 enemies.
+        # Sigma is already player-relative (it measures actual experience),
+        # so we only need absolute difficulty ≥ moyen as the gate.
+        at_challenging_difficulty = (d_idx >= 1)  # "moyen" ou "difficile"
 
-        if at_max_difficulty:
-            if sigma > 0.65:
-                # Urgence : Le joueur est en souffrance extrême. On force l'allègement immédiat !
-                action = 0
-                self._ceiling_hold_count = 0
-                print(f"[QLearning] Override d'urgence : Stress critique (σ={sigma:.2f}). Forçage à ALLEGER.")
-            elif sigma > 0.55 and action != 0:
-                # Si le stress est élevé et que l'IA ne veut pas alléger (action 1 ou 2)
+        if at_challenging_difficulty:
+            if action == 0:  # Q-table veut alléger
+                if sigma > 0.75:
+                    # Stress vraiment critique (>0.75) : alléger immédiatement
+                    # sans hysteresis — le joueur souffre vraiment.
+                    self._high_stress_count = 0
+                    self._ceiling_hold_count = 0
+                    print(f"[QLearning] Stress critique à diff max (s={sigma:.2f}) → ALLEGER immédiat.")
+                else:
+                    # Stress élevé mais pas critique : attendre N fenêtres
+                    # consécutives avant d'alléger (anti-spike).
+                    self._high_stress_count += 1
+                    if self._high_stress_count >= self._high_stress_needed:
+                        self._high_stress_count = 0
+                        self._ceiling_hold_count = 0
+                        print(f"[QLearning] Stress soutenu ({self._high_stress_needed} fenêtres, s={sigma:.2f}) → ALLEGER.")
+                    else:
+                        action = 1  # Pas encore — forcer maintenir
+                        print(f"[QLearning] Spike stress à diff max (s={sigma:.2f}, {self._high_stress_count}/{self._high_stress_needed}) → MAINTENIR.")
+            else:
+                self._high_stress_count = 0  # Reset si pas d'intention d'alléger
+
+            # Anti-Ceiling-Lock : si Q-table veut maintenir trop longtemps
+            # alors que le stress est très élevé, forcer l'allègement.
+            if action != 0 and sigma > 0.55:
                 self._ceiling_hold_count += 1
                 if self._ceiling_hold_count >= self._ceiling_limit:
                     action = 0
                     self._ceiling_hold_count = 0
-                    print(f"[QLearning] Anti-Ceiling-Lock déclenché après stagnation (σ={sigma:.2f}).")
+                    self._high_stress_count = 0
+                    print(f"[QLearning] Anti-Ceiling-Lock déclenché (s={sigma:.2f}).")
             else:
                 self._ceiling_hold_count = 0
         else:
+            self._high_stress_count = 0
             self._ceiling_hold_count = 0
 
         # Déclencher le gel si on vient d'alléger

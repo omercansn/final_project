@@ -27,6 +27,10 @@ public class PddaApiClient : MonoBehaviour
 
     public static MetaPayload LastMeta { get; private set; }
 
+    /// <summary>Called by CalibrationSceneManager after calibration completes so
+    /// SampleScene performs a fresh /start_session (face already registered).</summary>
+    public static void ResetSessionFlag() { _sessionInitialized = false; }
+
     private void Start()
     {
         // Vérifier que les références obligatoires sont assignées
@@ -85,11 +89,17 @@ public class PddaApiClient : MonoBehaviour
                 if (response.calibrating && currentScene != "CalibrationScene")
                 {
                     Debug.Log("[PDDA] Yeni oyuncu, Kalibrasyon sahnesine yönlendiriliyor.");
+                    // Set flag BEFORE loading so CalibrationScene's InitializeSession
+                    // sends is_restart=true and doesn't trigger the redirect loop again.
+                    _sessionInitialized = true;
                     UnityEngine.SceneManagement.SceneManager.LoadScene("CalibrationScene");
                     yield break;
                 }
-                else if (!response.calibrating && currentScene == "CalibrationScene")
+                else if (!response.calibrating && currentScene == "CalibrationScene" && !_sessionInitialized)
                 {
+                    // Only skip calibration if this was a fresh (non-restart) call that found
+                    // a known player. When _sessionInitialized=true (restart), we stay in
+                    // CalibrationScene and let CalibrationSceneManager handle the timer.
                     Debug.Log("[PDDA] Eski/Kayıtlı oyuncu, kalibrasyon atlanıp doğrudan ana oyuna (SampleScene) yönlendiriliyor.");
                     UnityEngine.SceneManagement.SceneManager.LoadScene("SampleScene");
                     yield break;

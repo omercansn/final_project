@@ -23,7 +23,7 @@ Analyse émotionnelle (Phase 3+) :
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 
 from api_contract import DecideRequest, DecideResponse, DecisionModel, MetaModel
 from config import PDDAConfig
@@ -136,6 +136,27 @@ else:
 # --- Routes ---
 
 
+@app.get("/webcam_frame")
+def webcam_frame() -> Response:
+    """Return the latest webcam frame as a JPEG image.
+
+    Unity polls this endpoint to display what the emotion analyzer sees,
+    avoiding the camera conflict that occurs when two processes try to
+    open the same device simultaneously.
+    """
+    if not _emotion_active:
+        return Response(status_code=204)  # No content — camera not running
+
+    from emotion_analyzer import _latest_frame_jpeg, _frame_lock
+    with _frame_lock:
+        data = _latest_frame_jpeg
+
+    if data is None:
+        return Response(status_code=204)
+
+    return Response(content=data, media_type="image/jpeg")
+
+
 @app.get("/health")
 def health() -> dict:
     """Vérifier que le service est opérationnel et identifier le contrôleur actif."""
@@ -169,12 +190,18 @@ def start_session(is_restart: bool = False, nickname: str | None = None) -> dict
     # Si la caméra est active, tenter la reconnaissance faciale
     if _emotion_active:
         from emotion_analyzer import identify_player_blocking
-        # Bloque jusqu'à 3 secondes pour trouver un visage
         player_id, player_name, is_new = identify_player_blocking(session_db, nickname=nickname)
-    elif nickname: # Si camera off mais nickname donné
-        # Placeholder ID if you don't save non-camera users, or just assign name
+    elif nickname:
         player_name = nickname
-        is_new = True # Force calibration if they typed a new nickname without camera
+        is_new = True
+    else:
+        # No camera, no nickname: treat as new player if the DB has no sessions yet.
+        # This ensures calibration triggers after a full database reset.
+        existing = session_db.get_last_sessions(1)
+        if not existing:
+            is_new = True
+            player_name = "Player_1"
+            print("[PDDA] Base de données vide détectée — calibration déclenchée.")
 
     # Déclencher la calibration pour 1 minute (60 sec)
     if is_new and not is_restart:
@@ -267,14 +294,23 @@ def decide(payload: DecideRequest) -> DecideResponse:
 
     # --- Gestion des morts répétées (Survival Time < 4.5s sur une fenêtre de 5.0s) ---
     if payload.state.survival_time < 4.5:
-        # Joueur en difficulté (mort ou réapparition rapide) -> Forcer l'allègement
-        spawn = payload.current_difficulty.spawn_interval + cfg.max_spawn_delta
-        enemies = payload.current_difficulty.max_active_enemies - cfg.max_enemy_delta
+        # Joueur mort : allègement immédiat. On réduit de 2× le delta ennemis
+        # (1 ennemi par mort était trop lent pour sortir d'une spirale de défaites).
+        spawn = payload.current_difficulty.spawn_interval + cfg.max_spawn_delta * 1.5
+        enemies = payload.current_difficulty.max_active_enemies - cfg.max_enemy_delta * 2
         spawns = payload.current_difficulty.active_spawn_points - 1
 
         spawn = max(cfg.min_spawn_interval, min(cfg.max_spawn_interval, spawn))
         enemies = max(cfg.min_active_enemies, min(cfg.max_active_enemies, enemies))
-        spawns = max(2, min(6, spawns))
+        spawns = max(cfg.min_active_spawn_points, min(cfg.max_active_spawn_points, spawns))
+
+        # Propager le gel post-allègement au contrôleur pour éviter la
+        # re-intensification immédiate après la mort (bug ping-pong).
+        if hasattr(controller, '_post_allege_cooldown'):
+            controller._post_allege_cooldown = max(
+                getattr(controller, '_post_allege_cooldown', 0),
+                getattr(controller, '_post_allege_freeze', 3),
+            )
 
         return DecideResponse(
             window_id=payload.window_id,
@@ -311,9 +347,12 @@ def decide(payload: DecideRequest) -> DecideResponse:
     # Calculer la décision via le contrôleur actif
     decided = controller.decide(state, current)
 
-    # Calculer le stress pour le logging
-    from ql_controller import compute_sigma
-    sigma = compute_sigma(state)
+    # Calculer le stress pour le logging (EMA state géré par le contrôleur)
+    if hasattr(controller, '_smoothed_sigma'):
+        sigma = controller._smoothed_sigma
+    else:
+        from ql_controller import compute_sigma
+        sigma, _ = compute_sigma(state, 0.5)
 
     # Construire l'enregistrement de journal
     log_entry = {

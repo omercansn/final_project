@@ -57,15 +57,20 @@ class EmotionState:
     # Calibration baseline : moyenne neutre calculée sur les premières frames
     _baseline_valence: float = field(default=-1.0, repr=False)
     _baseline_samples: list = field(default_factory=list, repr=False)
-    _BASELINE_COUNT: int = field(default=10, repr=False)
+    _BASELINE_COUNT: int = field(default=30, repr=False)  # ~15s @ 2 FPS
+
+    # Zone morte : delta inférieur à ce seuil → valence neutre (Gamer Face).
+    # Évite que la concentration silencieuse soit interprétée comme du stress.
+    _DEAD_ZONE_THRESHOLD: float = 0.12
 
     def update(self, valence: float, face_detected: bool, signature: list[float] | None = None) -> None:
         """Mettre à jour l'état de manière thread-safe.
 
         Pendant les premières _BASELINE_COUNT frames, la valence brute
         est collectée pour établir un baseline neutre. Ensuite, la valence
-        est recalibrée par rapport à ce baseline pour élargir la plage
-        dynamique du signal.
+        est recalibrée par rapport au baseline avec une zone morte centrale :
+        si le delta est faible (Gamer Face / concentration neutre), la valence
+        est fixée à 0.5 pour ne pas parasiter le calcul de σ.
 
         Args:
             valence: Nouveau score de valence [0, 1].
@@ -82,11 +87,15 @@ class EmotionState:
                         print(f"[EmotionAnalyzer] Baseline calibré : {self._baseline_valence:.4f}")
                 self.valence = 0.5  # Neutre pendant la calibration
             else:
-                # Valence calibrée : delta par rapport au baseline,
-                # amplifié et recentré autour de 0.5
                 delta = valence - self._baseline_valence
-                calibrated = 0.5 + delta * 3.0  # Amplification ×3
-                self.valence = max(0.0, min(1.0, calibrated))
+
+                # Zone morte : expressions neutres (Gamer Face) → 0.5, sans bruit.
+                if abs(delta) < self._DEAD_ZONE_THRESHOLD:
+                    self.valence = 0.5
+                else:
+                    # Amplification ×1.5 (réduit de ×3 pour éviter la sur-réaction).
+                    calibrated = 0.5 + delta * 1.5
+                    self.valence = max(0.0, min(1.0, calibrated))
 
             self.face_detected = face_detected
             self.last_update = time.time()
@@ -115,6 +124,10 @@ class EmotionState:
 
 # Instance globale partagée avec le serveur API
 emotion_state = EmotionState()
+
+# Latest JPEG frame exposed to the /webcam_frame API endpoint
+_latest_frame_jpeg: bytes | None = None
+_frame_lock = __import__("threading").Lock()
 
 
 # =====================================================================
@@ -177,19 +190,24 @@ def _compute_valence(landmarks: list, img_h: int, img_w: int) -> float:
     smile_score = np.clip((smile_ratio - 0.02) / 0.30, 0.0, 1.0)
 
     # --- Signal 2 : Position des sourcils ---
-    # Distance verticale entre les sourcils et le haut des yeux
+    # Distance verticale entre les sourcils et le haut des yeux,
+    # normalisée par la largeur du visage pour être invariante à la
+    # distance caméra et à la résolution.
     left_brow = _get_point(_LEFT_BROW_INNER)
     right_brow = _get_point(_RIGHT_BROW_INNER)
     left_eye = _get_point(_LEFT_EYE_TOP)
     right_eye = _get_point(_RIGHT_EYE_TOP)
 
-    # Distance verticale sourcil-œil (sourcils levés → grande distance)
+    # Largeur du visage comme référence de normalisation
+    face_width = np.linalg.norm(mouth_right - mouth_left) + 1e-6
+
     brow_dist_left = abs(left_eye[1] - left_brow[1])
     brow_dist_right = abs(right_eye[1] - right_brow[1])
     brow_dist_avg = (brow_dist_left + brow_dist_right) / 2.0
 
-    # Normaliser (distance typique : 15-40 px sur une image 480p)
-    brow_score = np.clip((brow_dist_avg - 10.0) / 35.0, 0.0, 1.0)
+    # Ratio normalisé : typiquement 0.10–0.35 selon la tension du joueur
+    brow_ratio = brow_dist_avg / face_width
+    brow_score = np.clip((brow_ratio - 0.08) / 0.27, 0.0, 1.0)
 
     # --- Combinaison pondérée ---
     valence = 0.65 * smile_score + 0.35 * brow_score
@@ -292,6 +310,13 @@ def _camera_loop(
             else:
                 emotion_state.update(0.5, face_detected=False, signature=None)
 
+            # Store latest frame as JPEG for the /webcam_frame API endpoint
+            global _latest_frame_jpeg
+            ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
+            if ok:
+                with _frame_lock:
+                    _latest_frame_jpeg = buf.tobytes()
+
             # Respecter la cadence cible
             elapsed = time.time() - start
             if elapsed < interval:
@@ -358,48 +383,66 @@ def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int
     
     print("[EmotionAnalyzer] Recherche d'un visage pour identification (via MediaPipe)...")
 
+    # Collect multiple signature samples and average them for stability.
+    # A single frame is too sensitive to head angle and lighting changes.
+    SAMPLES_NEEDED = 5
+    SAMPLE_INTERVAL = 0.3  # seconds between samples
+    THRESHOLD = 0.09       # relaxed from 0.05 — previous value caused double-registration
+
     try:
+        samples = []
+        last_sample_time = 0.0
+
         while time.time() - start_time < timeout:
+            now = time.time()
+            if now - last_sample_time < SAMPLE_INTERVAL:
+                time.sleep(0.05)
+                continue
+
             signature = emotion_state.get_latest_signature()
             if signature is None or sum(signature) == 0.0:
                 time.sleep(0.1)
                 continue
-            
-            print("[EmotionAnalyzer] Visage capturé pour identification (Signature calculée).")
-            
+
+            samples.append(signature)
+            last_sample_time = now
+
+            if len(samples) < SAMPLES_NEEDED:
+                continue
+
+            # Average across all collected samples for a stable signature
+            avg_signature = [
+                sum(s[i] for s in samples) / len(samples)
+                for i in range(len(samples[0]))
+            ]
+            print(f"[EmotionAnalyzer] Signature stabilisée ({len(samples)} frames).")
+
             # 1. Récupérer tous les joueurs
             players = session_db.get_all_players()
-            
+
             # 2. Trouver le plus proche (Distance Euclidienne)
             best_match_id = None
             best_match_name = None
             min_dist = float('inf')
-            
+
             for p in players:
                 vec2 = p["embedding"]
-                # Assurer la compatibilité si l'ancien modèle avait 128D
-                if len(vec2) != len(signature):
+                if len(vec2) != len(avg_signature):
                     continue
-                    
-                # Distance Euclidienne
-                dist = math.sqrt(sum((a - b)**2 for a, b in zip(signature, vec2)))
-                
+                dist = math.sqrt(sum((a - b)**2 for a, b in zip(avg_signature, vec2)))
                 if dist < min_dist:
                     min_dist = dist
                     best_match_id = p["id"]
                     best_match_name = p["name"]
-                    
-            # Seuil pour la signature MediaPipe
-            THRESHOLD = 0.05
-            
+
             if best_match_id is not None and min_dist < THRESHOLD:
                 print(f"[EmotionAnalyzer] Correspondance trouvée : {best_match_name} (dist={min_dist:.4f})")
                 return best_match_id, best_match_name, False
             else:
-                # 3. Enregistrer un nouveau joueur
+                # 3. Enregistrer un nouveau joueur avec la signature moyennée
                 new_name = nickname if nickname else f"Player_{len(players) + 1}"
-                new_id = session_db.save_player(new_name, signature)
-                print(f"[EmotionAnalyzer] Nouveau joueur enregistré : {new_name}")
+                new_id = session_db.save_player(new_name, avg_signature)
+                print(f"[EmotionAnalyzer] Nouveau joueur enregistré : {new_name} (dist_min={min_dist:.4f})")
                 return new_id, new_name, True
                 
     except Exception as e:

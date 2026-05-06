@@ -39,53 +39,81 @@ _LOG_PATH = Path(__file__).resolve().parent / "logs" / "pdda_windows.jsonl"
 
 
 def load_transitions(path: Path) -> list[dict]:
-    """Charger les fenêtres de décision depuis le journal JSONL.
+    """Charger et filtrer les fenêtres de décision depuis le journal JSONL.
+
+    Filtering rules:
+      - Skip records where reward=None (inference-mode QL records carry no
+        useful learning signal — the controller was not updating its Q-table).
+      - Skip records produced by ql_tabular with action='maintenir' and
+        stress < 0.35: these are the buggy "hold difficulty when understressed"
+        decisions we just fixed — training on them would re-teach the bug.
 
     Returns:
-        Liste de dictionnaires contenant state, before, after.
+        Liste de dictionnaires contenant state, before, after, stress.
     """
     rows = []
+    skipped = 0
     with path.open("r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line:
                 continue
             obj = json.loads(line)
+
+            # Skip inference-mode QL records (reward not computed)
+            if obj.get("source") == "ql_tabular" and obj.get("reward") is None:
+                skipped += 1
+                continue
+
+            # Skip the specific wrong behavior we fixed
+            stress = obj.get("stress", obj.get("sigma", None))
+            if (
+                obj.get("source") == "ql_tabular"
+                and obj.get("action") == "maintenir"
+                and stress is not None
+                and stress < 0.35
+            ):
+                skipped += 1
+                continue
+
             state = obj.get("state", {})
             before = obj.get("before", {})
             after = obj.get("after", {})
-
-            # Assurer la présence de active_spawn_points
             before.setdefault("active_spawn_points", 3)
             after.setdefault("active_spawn_points", 3)
 
-            rows.append({"state": state, "before": before, "after": after})
+            rows.append({
+                "state": state,
+                "before": before,
+                "after": after,
+                "stress": stress,
+                "valence": obj.get("valence", 0.5),
+            })
+
+    print(f"  (Filtrees : {skipped} entrees invalides ou decisions erronees ignorees)")
     return rows
 
 
-def infer_action(before: dict, after: dict) -> int:
-    """Déduire l'action effectuée à partir des paramètres avant/après.
+def correct_action(sigma: float) -> int:
+    """Compute the CORRECT action based on sigma (what SHOULD have happened).
 
-    Logique :
-        Si spawn_interval augmente (allègement) → action 0
-        Si spawn_interval diminue (intensification) → action 2
-        Sinon → action 1 (maintien)
+    Using what the old system actually did is unreliable — it may have logged
+    wrong decisions (e.g. 'maintenir' while stress was low). Instead, derive
+    the ideal teacher action directly from the stress score so the model
+    learns the right policy, not the recorded mistakes.
 
     Args:
-        before: Paramètres avant la décision.
-        after: Paramètres après la décision.
+        sigma: Computed stress score for this window.
 
     Returns:
-        Indice de l'action [0, 2].
+        Ideal action index [0, 2].
     """
-    delta_spawn = after.get("spawn_interval", 0) - before.get("spawn_interval", 0)
-
-    if delta_spawn > 0.01:
-        return 0  # Alléger (spawn plus lent → moins de pression)
-    elif delta_spawn < -0.01:
-        return 2  # Intensifier (spawn plus rapide → plus de pression)
+    if sigma < 0.35:
+        return 2   # Intensify — player is under-stimulated
+    elif sigma > 0.65:
+        return 0   # Alleviate — player is over-stressed
     else:
-        return 1  # Maintenir
+        return 1   # Maintain — player is in the flow zone
 
 
 def train(
@@ -134,9 +162,11 @@ def train(
         episode_reward = 0.0
         agent._prev_state_idx = None
         agent._prev_action = None
+        agent._smoothed_sigma = 0.5  # Réinitialiser l'EMA à chaque épisode
+
+        ema_sigma = 0.5
 
         for i, t in enumerate(transitions):
-            # Reconstruire l'état
             tel = TelemetryWindow(
                 accuracy=t["state"].get("accuracy", 0.5),
                 damage_taken=t["state"].get("damage_taken", 0.0),
@@ -150,8 +180,7 @@ def train(
                 active_spawn_points=t["before"].get("active_spawn_points", 3),
             )
 
-            # Calculer σ, état, récompense
-            sigma = compute_sigma(tel)
+            sigma, ema_sigma = compute_sigma(tel, ema_sigma)
             s_idx = discretize_sigma(sigma)
             d_idx = discretize_difficulty(current, cfg)
             curr_state = state_index(s_idx, d_idx)
@@ -159,16 +188,15 @@ def train(
             reward = compute_reward(tel, sigma, is_dead)
             episode_reward += reward
 
-            # Mettre à jour Q avec la transition précédente
             if agent._prev_state_idx is not None:
                 agent.update(reward, curr_state)
 
-            # Déterminer l'action du Teacher pour guider l'apprentissage
-            teacher_action = infer_action(t["before"], t["after"])
-
-            # Mélange : 50% Teacher, 50% ε-greedy (pour garder la stabilité)
-            if np.random.random() < 0.5 * (1 - progress):
-                action = teacher_action
+            # Use the CORRECT action based on sigma, not what the old system did.
+            # Early episodes follow the ideal policy closely; later episodes let
+            # the agent explore around it as epsilon decays.
+            ideal_action = correct_action(sigma)
+            if np.random.random() < 0.7 * (1 - progress):
+                action = ideal_action
             else:
                 action = agent._select_action(curr_state)
 

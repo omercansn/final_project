@@ -22,8 +22,8 @@ def test_window_stress():
     )
     
     decided1 = controller.decide(state1, current)
-    sigma1 = compute_sigma(state1)
-    
+    sigma1, _ = compute_sigma(state1, 0.5)
+
     print(f"Test 1 Stress: {sigma1:.4f}")
     assert 0.0 <= sigma1 <= 1.0
     print("Window Stress Tests Passed!")

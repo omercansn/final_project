@@ -5,6 +5,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.InputSystem;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.Networking;
 
 public class InGameMenuManager : MonoBehaviour
 {
@@ -18,11 +19,13 @@ public class InGameMenuManager : MonoBehaviour
     // automatiquement, ce qui peut échouer si l'action map n'est pas résolue).
     private PlayerInput playerInput;
 
-    // Webcam components
+    // Webcam display — fed by Python /webcam_frame, no direct camera access
     private RawImage webcamDisplay;
     private Text webcamErrorText;
-    private WebCamTexture webcamTexture;
+    private Texture2D webcamTex;
     private bool isWebcamActive = false;
+    private Coroutine _pollCoroutine;
+    private const string WebcamFrameUrl = "http://127.0.0.1:8000/webcam_frame";
 
     private void Awake()
     {
@@ -39,8 +42,6 @@ public class InGameMenuManager : MonoBehaviour
     {
         EnsureEventSystem();
         CreatePauseMenuUI();
-        // Trouvé après la création de l'UI pour ne pas bloquer l'initialisation
-        playerInput = FindFirstObjectByType<PlayerInput>();
     }
 
     private void EnsureEventSystem()
@@ -56,15 +57,17 @@ public class InGameMenuManager : MonoBehaviour
 
     private void Update()
     {
-        // Don't trigger if game over
         if (GameManager.Instance != null && GameManager.Instance.isGameOver)
             return;
 
-        bool escapePressed = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
-        if (escapePressed)
-        {
+        if (Keyboard.current == null) return;
+
+        if (Keyboard.current.escapeKey.wasPressedThisFrame)
             TogglePause();
-        }
+
+        // C key toggles webcam during gameplay (not while paused)
+        if (!isPaused && Keyboard.current.cKey.wasPressedThisFrame)
+            ToggleWebcam();
     }
 
     public void TogglePause()
@@ -72,21 +75,36 @@ public class InGameMenuManager : MonoBehaviour
         isPaused = !isPaused;
         pausePanel.SetActive(isPaused);
 
+        // Re-fetch every time: InGameMenuManager survives scene reloads but
+        // the PlayerInput lives in the scene and gets destroyed, making the
+        // cached reference a fake-non-null destroyed object that causes
+        // "could not pause pControl" when Unity's auto-pause fires.
+        playerInput = FindFirstObjectByType<PlayerInput>();
+
         if (isPaused)
         {
-            // ResetHaptics supprime l'erreur "could not pause pControl" :
-            // Unity Input System essaie de pauser les haptics du device lors du
-            // passage à timeScale=0, et échoue si aucun device n'est connecté.
+            if (playerInput != null)
+            {
+                // DeactivateInput() tells the Input System this PlayerInput is
+                // no longer handling events. enabled=false then stops Unity from
+                // sending any auto-pause messages to the component.
+                // Both are needed — either alone still allows "could not pause pControl".
+                playerInput.DeactivateInput();
+                playerInput.enabled = false;
+            }
             InputSystem.ResetHaptics();
-            if (playerInput != null) playerInput.DeactivateInput();
             Time.timeScale = 0f;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
         else
         {
+            if (playerInput != null)
+            {
+                playerInput.enabled = true;
+                playerInput.ActivateInput();
+            }
             Time.timeScale = 1f;
-            if (playerInput != null) playerInput.ActivateInput();
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }
@@ -100,62 +118,39 @@ public class InGameMenuManager : MonoBehaviour
 
         if (isWebcamActive)
         {
-            if (WebCamTexture.devices.Length == 0)
-            {
-                ShowWebcamError("Aucune caméra détectée.");
-                isWebcamActive = false;
-                webcamDisplay.gameObject.SetActive(false);
-                return;
-            }
-            try
-            {
-                if (webcamTexture == null)
-                {
-                    webcamTexture = new WebCamTexture(WebCamTexture.devices[0].name, 320, 240, 30);
-                    webcamDisplay.texture = webcamTexture;
-                }
-                webcamTexture.Play();
-                StartCoroutine(WaitForWebcamReady());
-            }
-            catch (System.Exception ex)
-            {
-                ShowWebcamError($"Erreur caméra : {ex.Message}");
-                isWebcamActive = false;
-                webcamDisplay.gameObject.SetActive(false);
-                webcamTexture = null;
-            }
+            if (webcamTex == null)
+                webcamTex = new Texture2D(2, 2);
+            webcamDisplay.texture = webcamTex;
+            _pollCoroutine = StartCoroutine(PollWebcamFrame());
         }
         else
         {
-            if (webcamTexture != null)
-            {
-                webcamTexture.Stop();
-                Destroy(webcamTexture);
-                webcamTexture = null;
-            }
+            if (_pollCoroutine != null) { StopCoroutine(_pollCoroutine); _pollCoroutine = null; }
         }
     }
 
-    private IEnumerator WaitForWebcamReady()
+    private IEnumerator PollWebcamFrame()
     {
-        // WebCamTexture.width/height reste 16x16 tant que le device n'a pas démarré.
-        // On attend jusqu'à 3 secondes que la résolution soit correcte.
-        float timeout = 3f;
-        float elapsed = 0f;
-        while (elapsed < timeout)
+        // Fetch JPEG frames from Python's /webcam_frame endpoint.
+        // Python already owns the camera; we just display what it sees.
+        while (isWebcamActive)
         {
-            if (webcamTexture != null && webcamTexture.width > 16)
+            using UnityWebRequest req = UnityWebRequest.Get(WebcamFrameUrl);
+            yield return req.SendWebRequest();
+
+            if (req.result == UnityWebRequest.Result.Success && req.downloadHandler.data.Length > 0)
             {
-                // Texture prête : corriger l'orientation si besoin
-                webcamDisplay.uvRect = webcamTexture.videoVerticallyMirrored
-                    ? new UnityEngine.Rect(0, 1, 1, -1)
-                    : new UnityEngine.Rect(0, 0, 1, 1);
-                yield break;
+                webcamTex.LoadImage(req.downloadHandler.data);
+                webcamDisplay.texture = webcamTex;
+                if (webcamErrorText != null) webcamErrorText.text = "";
             }
-            elapsed += Time.unscaledDeltaTime;
-            yield return null;
+            else if (req.responseCode == 204)
+            {
+                ShowWebcamError("Camera not active on server.");
+            }
+
+            yield return new WaitForSecondsRealtime(0.1f); // ~10 FPS
         }
-        ShowWebcamError("Caméra non prête (timeout 3s).");
     }
 
     private void ShowWebcamError(string message)
@@ -200,20 +195,42 @@ public class InGameMenuManager : MonoBehaviour
         titleRt.sizeDelta = new Vector2(300, 60);
 
         // 4. Create Resume Button
-        GameObject resumeBtnObj = CreateButton("ResumeButton", "Resume Game", pausePanel.transform, new Vector2(0, 50));
+        GameObject resumeBtnObj = CreateButton("ResumeButton", "Resume Game", pausePanel.transform, new Vector2(0, 20));
         resumeBtnObj.GetComponent<Button>().onClick.AddListener(TogglePause);
 
-        // 5. Create Camera Toggle Button
-        GameObject camBtnObj = CreateButton("CamToggleButton", "Toggle Camera View", pausePanel.transform, new Vector2(0, -20));
-        camBtnObj.GetComponent<Button>().onClick.AddListener(ToggleWebcam);
-
-        // 6. Create Quit Button
-        GameObject quitBtnObj = CreateButton("QuitButton", "Back to Main Menu", pausePanel.transform, new Vector2(0, -90));
+        // 5. Create Quit Button
+        GameObject quitBtnObj = CreateButton("QuitButton", "Back to Main Menu", pausePanel.transform, new Vector2(0, -55));
         quitBtnObj.GetComponent<Button>().onClick.AddListener(() => {
             Time.timeScale = 1f;
-            if (webcamTexture != null) { webcamTexture.Stop(); Destroy(webcamTexture); }
-            SceneManager.LoadScene(0); // Assuming 0 is Main Menu
+            if (_pollCoroutine != null) { StopCoroutine(_pollCoroutine); _pollCoroutine = null; }
+            if (webcamTex != null) { Destroy(webcamTex); webcamTex = null; }
+            isPaused = false;
+            pausePanel.SetActive(false);
+            if (PddaServerLauncher.Instance != null)
+            {
+                PddaServerLauncher.Instance.StopServer();
+                Destroy(PddaServerLauncher.Instance.gameObject);
+            }
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            SceneManager.LoadScene("MainMenu");
         });
+
+        // 6b. HUD hint — always visible, bottom-right corner
+        GameObject hintObj = new GameObject("CamHint");
+        hintObj.transform.SetParent(canvasObj.transform, false);
+        Text hintText = hintObj.AddComponent<Text>();
+        hintText.text = "[C] Camera";
+        hintText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        hintText.fontSize = 16;
+        hintText.color = new Color(1f, 1f, 1f, 0.55f);
+        hintText.alignment = TextAnchor.LowerRight;
+        RectTransform hintRt = hintObj.GetComponent<RectTransform>();
+        hintRt.anchorMin = new Vector2(1, 0);
+        hintRt.anchorMax = new Vector2(1, 0);
+        hintRt.pivot = new Vector2(1, 0);
+        hintRt.anchoredPosition = new Vector2(-15, 15);
+        hintRt.sizeDelta = new Vector2(120, 25);
 
         // 7. Create Webcam Display Frame
         GameObject webcamObj = new GameObject("WebcamDisplay");
