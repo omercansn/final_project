@@ -1,6 +1,8 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.InputSystem;
+using UnityEngine.Networking;
 
 /// <summary>
 /// Gestionnaire principal de la session de jeu.
@@ -121,6 +123,21 @@ public class GameManager : MonoBehaviour
 
         Debug.Log($"SESSION TERMINÉE. Temps de survie total : {survivalTime:F2} secondes.");
         Debug.Log("Appuyez sur [ESPACE] ou [ENTRÉE] pour redémarrer.");
+
+        // Notify Python so the session row gets ended_at populated.
+        // NASA-TLX is intentionally NOT shown here — it appears only when the
+        // player quits to MainMenu so it doesn't interrupt every death.
+        StartCoroutine(NotifyEndSession());
+    }
+
+    /// <summary>HTTP POST /end_session so Python writes ended_at into SQLite.</summary>
+    private static IEnumerator NotifyEndSession()
+    {
+        using UnityWebRequest req = new UnityWebRequest("http://127.0.0.1:8000/end_session", "POST");
+        req.uploadHandler = new UploadHandlerRaw(new byte[0]);
+        req.downloadHandler = new DownloadHandlerBuffer();
+        req.SetRequestHeader("Content-Type", "application/json");
+        yield return req.SendWebRequest();
     }
 
     public bool AreEnemiesAllowedToMove()

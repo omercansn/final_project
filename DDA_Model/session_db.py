@@ -67,6 +67,50 @@ class SessionDB:
                 FOREIGN KEY(player_id) REFERENCES players(id)
             )
         """)
+        # Per-decision granular log: one row every 5 seconds during gameplay.
+        # Required to reproduce the flow-zone / action-distribution charts
+        # presented in the third intermediate report.
+        self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS decision_windows (
+                id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id           INTEGER NOT NULL,
+                window_id            INTEGER NOT NULL,
+                ts                   TEXT    NOT NULL,
+                sigma                REAL,
+                action               TEXT,
+                reward               REAL,
+                state_idx            INTEGER,
+                diff_idx             INTEGER,
+                accuracy             REAL,
+                damage_taken         REAL,
+                time_to_kill         REAL,
+                survival_time        REAL,
+                valence              REAL,
+                spawn_before         REAL,
+                enemies_before       INTEGER,
+                fronts_before        INTEGER,
+                spawn_after          REAL,
+                enemies_after        INTEGER,
+                fronts_after         INTEGER,
+                FOREIGN KEY(session_id) REFERENCES sessions(id)
+            )
+        """)
+        # NASA-TLX subjective stress questionnaire (filled in after death).
+        # Each session can have at most one TLX response.
+        self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS nasa_tlx (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id      INTEGER NOT NULL UNIQUE,
+                ts              TEXT    NOT NULL,
+                mental_demand   INTEGER,
+                physical_demand INTEGER,
+                temporal_demand INTEGER,
+                performance     INTEGER,
+                effort          INTEGER,
+                frustration     INTEGER,
+                FOREIGN KEY(session_id) REFERENCES sessions(id)
+            )
+        """)
         self.conn.commit()
 
     def start_session(self, camera_on: bool = False, player_id: int | None = None) -> int:
@@ -127,6 +171,86 @@ class SessionDB:
             ),
         )
         self.conn.commit()
+
+    def log_decision_window(
+        self,
+        session_id: int,
+        window_id: int,
+        *,
+        sigma: float,
+        action: str | None,
+        reward: float | None,
+        state_idx: int | None,
+        diff_idx: int | None,
+        accuracy: float,
+        damage_taken: float,
+        time_to_kill: float,
+        survival_time: float,
+        valence: float | None,
+        before: dict,
+        after: dict,
+    ) -> None:
+        """Persist one decision window for offline analysis (flow-zone, action mix, etc.)."""
+        utc3 = timezone(timedelta(hours=3))
+        ts = datetime.now(utc3).strftime("%Y-%m-%d %H:%M:%S")
+        self.conn.execute(
+            """INSERT INTO decision_windows (
+                session_id, window_id, ts, sigma, action, reward,
+                state_idx, diff_idx, accuracy, damage_taken, time_to_kill,
+                survival_time, valence,
+                spawn_before, enemies_before, fronts_before,
+                spawn_after,  enemies_after,  fronts_after
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                session_id, window_id, ts,
+                round(sigma, 4) if sigma is not None else None,
+                action,
+                round(reward, 4) if reward is not None else None,
+                state_idx, diff_idx,
+                round(accuracy, 4), round(damage_taken, 2),
+                round(time_to_kill, 2), round(survival_time, 2),
+                round(valence, 4) if valence is not None else None,
+                round(float(before.get("spawn_interval", 0.0)), 3),
+                int(before.get("max_active_enemies", 0)),
+                int(before.get("active_spawn_points", 0)),
+                round(float(after.get("spawn_interval", 0.0)), 3),
+                int(after.get("max_active_enemies", 0)),
+                int(after.get("active_spawn_points", 0)),
+            ),
+        )
+        self.conn.commit()
+
+    def save_nasa_tlx(
+        self,
+        session_id: int,
+        scores: dict,
+    ) -> None:
+        """Save the NASA-TLX questionnaire scores filled in by the player after death.
+
+        Args:
+            session_id: Session this questionnaire refers to.
+            scores: dict with keys mental_demand, physical_demand, temporal_demand,
+                    performance, effort, frustration. Values are 0-100.
+        """
+        utc3 = timezone(timedelta(hours=3))
+        ts = datetime.now(utc3).strftime("%Y-%m-%d %H:%M:%S")
+        self.conn.execute(
+            """INSERT OR REPLACE INTO nasa_tlx
+               (session_id, ts, mental_demand, physical_demand, temporal_demand,
+                performance, effort, frustration)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                session_id, ts,
+                int(scores.get("mental_demand", 0)),
+                int(scores.get("physical_demand", 0)),
+                int(scores.get("temporal_demand", 0)),
+                int(scores.get("performance", 0)),
+                int(scores.get("effort", 0)),
+                int(scores.get("frustration", 0)),
+            ),
+        )
+        self.conn.commit()
+        print(f"[SessionDB] NASA-TLX enregistré pour session #{session_id}.")
 
     def end_session(self, session_id: int) -> None:
         """Marquer la fin d'une session.
@@ -211,6 +335,20 @@ class SessionDB:
         )
         self.conn.commit()
         return cursor.lastrowid
+
+    def update_player_embedding(self, player_id: int, embedding: list[float]) -> None:
+        """Replace a player's stored embedding with a blended/refined version.
+
+        Used by the running-average update in identify_player_blocking so the
+        stored signature slowly drifts toward the player's current appearance,
+        making recognition more robust to lighting or camera-angle changes.
+        """
+        emb_str = json.dumps(embedding)
+        self.conn.execute(
+            "UPDATE players SET embedding = ? WHERE id = ?",
+            (emb_str, player_id),
+        )
+        self.conn.commit()
 
     def get_all_players(self) -> list[dict]:
         """Récupérer tous les profils de joueurs enregistrés.

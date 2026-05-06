@@ -383,11 +383,14 @@ def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int
     
     print("[EmotionAnalyzer] Recherche d'un visage pour identification (via MediaPipe)...")
 
-    # Collect multiple signature samples and average them for stability.
-    # A single frame is too sensitive to head angle and lighting changes.
+    # Collect multiple signature samples and median-aggregate them for stability.
+    # A single frame is too sensitive to head angle and lighting changes; the
+    # median is more robust than the mean against the 1-2 frames where MediaPipe
+    # momentarily mislocates a landmark during head rotation.
     SAMPLES_NEEDED = 5
-    SAMPLE_INTERVAL = 0.3  # seconds between samples
-    THRESHOLD = 0.09       # relaxed from 0.05 — previous value caused double-registration
+    SAMPLE_INTERVAL = 0.3   # seconds between samples
+    BASE_THRESHOLD = 0.09   # absolute distance ceiling (relaxed from 0.05)
+    MIN_GAP_RATIO = 1.35    # best match must be 35% closer than 2nd-best (ambiguity guard)
 
     try:
         samples = []
@@ -410,39 +413,66 @@ def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int
             if len(samples) < SAMPLES_NEEDED:
                 continue
 
-            # Average across all collected samples for a stable signature
-            avg_signature = [
-                sum(s[i] for s in samples) / len(samples)
-                for i in range(len(samples[0]))
-            ]
-            print(f"[EmotionAnalyzer] Signature stabilisée ({len(samples)} frames).")
+            # Median across collected samples - robust to outlier frames
+            n_dim = len(samples[0])
+            avg_signature = []
+            for i in range(n_dim):
+                col = sorted(s[i] for s in samples)
+                avg_signature.append(col[len(col) // 2])
+            print(f"[EmotionAnalyzer] Signature stabilisee ({len(samples)} frames, mediane).")
 
-            # 1. Récupérer tous les joueurs
+            # 1. Compute distances to every known player, sorted ascending
             players = session_db.get_all_players()
-
-            # 2. Trouver le plus proche (Distance Euclidienne)
-            best_match_id = None
-            best_match_name = None
-            min_dist = float('inf')
-
+            distances: list[tuple[float, int, str]] = []
             for p in players:
                 vec2 = p["embedding"]
                 if len(vec2) != len(avg_signature):
                     continue
-                dist = math.sqrt(sum((a - b)**2 for a, b in zip(avg_signature, vec2)))
-                if dist < min_dist:
-                    min_dist = dist
-                    best_match_id = p["id"]
-                    best_match_name = p["name"]
+                d = math.sqrt(sum((a - b) ** 2 for a, b in zip(avg_signature, vec2)))
+                distances.append((d, p["id"], p["name"]))
+            distances.sort(key=lambda x: x[0])
 
-            if best_match_id is not None and min_dist < THRESHOLD:
-                print(f"[EmotionAnalyzer] Correspondance trouvée : {best_match_name} (dist={min_dist:.4f})")
+            # 2. Adaptive accept rule:
+            #    - 1 known player  -> accept if distance < BASE_THRESHOLD.
+            #    - >1 known players -> accept only if best < BASE_THRESHOLD AND
+            #      best is meaningfully closer than runner-up (gap test).
+            #      Prevents ambiguous matches between similar profiles.
+            best_match_id = None
+            best_match_name = None
+            min_dist = float("inf")
+
+            if distances:
+                min_dist = distances[0][0]
+                if min_dist < BASE_THRESHOLD:
+                    if len(distances) == 1:
+                        best_match_id, best_match_name = distances[0][1], distances[0][2]
+                    else:
+                        second_dist = distances[1][0]
+                        if min_dist * MIN_GAP_RATIO < second_dist:
+                            best_match_id, best_match_name = distances[0][1], distances[0][2]
+                        else:
+                            print(
+                                f"[EmotionAnalyzer] Match ambigu rejete "
+                                f"(best={min_dist:.4f}, 2nd={second_dist:.4f})"
+                            )
+
+            if best_match_id is not None:
+                print(f"[EmotionAnalyzer] Correspondance trouvee : {best_match_name} (dist={min_dist:.4f})")
+                # Running-average update: blend new signature into stored embedding
+                # (90% old, 10% new). Slow drift handles lighting / camera-angle
+                # changes between sessions without overfitting to one bad frame.
+                try:
+                    old = next(p["embedding"] for p in players if p["id"] == best_match_id)
+                    blended = [0.9 * a + 0.1 * b for a, b in zip(old, avg_signature)]
+                    session_db.update_player_embedding(best_match_id, blended)
+                except Exception as upd_err:
+                    print(f"[EmotionAnalyzer] update_player_embedding skip: {upd_err}")
                 return best_match_id, best_match_name, False
             else:
-                # 3. Enregistrer un nouveau joueur avec la signature moyennée
+                # 3. Register a new player with the median-stabilised signature
                 new_name = nickname if nickname else f"Player_{len(players) + 1}"
                 new_id = session_db.save_player(new_name, avg_signature)
-                print(f"[EmotionAnalyzer] Nouveau joueur enregistré : {new_name} (dist_min={min_dist:.4f})")
+                print(f"[EmotionAnalyzer] Nouveau joueur enregistre : {new_name} (dist_min={min_dist:.4f})")
                 return new_id, new_name, True
                 
     except Exception as e:

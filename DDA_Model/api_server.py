@@ -186,22 +186,42 @@ def start_session(is_restart: bool = False, nickname: str | None = None) -> dict
     player_id = None
     player_name = "Inconnu"
     is_new = False
-    
-    # Si la caméra est active, tenter la reconnaissance faciale
-    if _emotion_active:
-        from emotion_analyzer import identify_player_blocking
-        player_id, player_name, is_new = identify_player_blocking(session_db, nickname=nickname)
-    elif nickname:
-        player_name = nickname
-        is_new = True
-    else:
-        # No camera, no nickname: treat as new player if the DB has no sessions yet.
-        # This ensures calibration triggers after a full database reset.
-        existing = session_db.get_last_sessions(1)
-        if not existing:
+
+    # On a restart (player died and respawned), the previous session's
+    # player_id is by definition the same person — there's no need to redo
+    # face identification, which often fails because the player isn't yet
+    # facing the camera within the 3s timeout. This was the root cause of
+    # NULL player_id values across short restart sessions.
+    if is_restart:
+        last = session_db.get_last_sessions(5)
+        for prev in last:
+            if prev.get("player_id") is not None:
+                player_id = prev["player_id"]
+                # Look up the player name from the players table
+                for p in session_db.get_all_players():
+                    if p["id"] == player_id:
+                        player_name = p["name"]
+                        break
+                print(f"[PDDA] Restart : reprise de l'identité {player_name} (id={player_id})")
+                break
+
+    # If we couldn't recover an identity from the restart shortcut, fall back
+    # to the normal identification path.
+    if player_id is None:
+        if _emotion_active:
+            from emotion_analyzer import identify_player_blocking
+            player_id, player_name, is_new = identify_player_blocking(session_db, nickname=nickname)
+        elif nickname:
+            player_name = nickname
             is_new = True
-            player_name = "Player_1"
-            print("[PDDA] Base de données vide détectée — calibration déclenchée.")
+        else:
+            # No camera, no nickname: treat as new player if the DB has no sessions yet.
+            # This ensures calibration triggers after a full database reset.
+            existing = session_db.get_last_sessions(1)
+            if not existing:
+                is_new = True
+                player_name = "Player_1"
+                print("[PDDA] Base de données vide détectée — calibration déclenchée.")
 
     # Déclencher la calibration pour 1 minute (60 sec)
     if is_new and not is_restart:
@@ -252,6 +272,43 @@ def start_session(is_restart: bool = False, nickname: str | None = None) -> dict
         "initial_difficulty": diff,
         "calibrating": _calibration_active
     }
+
+
+@app.post("/end_session")
+def end_session(payload: dict | None = None) -> dict:
+    """Mark the current session as ended (sets ended_at timestamp).
+
+    Called by Unity from GameManager.PlayerDied() and from the pause-menu
+    Quit button so that closed sessions get a real ended_at instead of NULL.
+    """
+    global _current_session_id
+    if _current_session_id is None:
+        return {"status": "noop", "reason": "no active session"}
+    sid = _current_session_id
+    session_db.end_session(sid)
+    _current_session_id = None
+    return {"status": "ok", "session_id": sid}
+
+
+@app.post("/nasa_tlx")
+def nasa_tlx(payload: dict) -> dict:
+    """Save the NASA-TLX questionnaire response submitted by Unity after death.
+
+    Expected payload keys (each integer 0-100):
+        mental_demand, physical_demand, temporal_demand,
+        performance, effort, frustration
+    Optional: session_id (defaults to the most recent session that was open).
+    """
+    sid = payload.get("session_id") or _current_session_id
+    if sid is None:
+        # Fallback: latest session in DB
+        last = session_db.get_last_sessions(1)
+        if last:
+            sid = last[0]["id"]
+    if sid is None:
+        return {"status": "error", "reason": "no session to attach TLX to"}
+    session_db.save_nasa_tlx(sid, payload)
+    return {"status": "ok", "session_id": sid}
 
 
 @app.post("/decide", response_model=DecideResponse)
@@ -387,12 +444,41 @@ def decide(payload: DecideRequest) -> DecideResponse:
             _current_session_id,
             windows=payload.window_id,
             kills=payload.session.kills,
+            total_shots=payload.session.shots,
+            total_hits=payload.session.hits,
             accuracy=payload.session.accuracy,
             total_dmg=payload.session.damage_taken,
             avg_ttk=payload.session.avg_ttk,
             survival_s=payload.session.survival_time,
             avg_stress=sigma,
         )
+
+    # Per-window granular log: required to reproduce the flow-zone /
+    # action-distribution / ΔQ confidence charts from the third report.
+    info = getattr(controller, "last_decision_info", {}) or {}
+    try:
+        session_db.log_decision_window(
+            _current_session_id,
+            payload.window_id,
+            sigma=sigma,
+            action=info.get("action"),
+            reward=info.get("reward"),
+            state_idx=info.get("state_idx"),
+            diff_idx=info.get("diff_idx"),
+            accuracy=payload.state.accuracy,
+            damage_taken=payload.state.damage_taken,
+            time_to_kill=payload.state.time_to_kill,
+            survival_time=payload.state.survival_time,
+            valence=current_valence if _emotion_active else None,
+            before=payload.current_difficulty.model_dump(),
+            after={
+                "spawn_interval": decided.spawn_interval,
+                "max_active_enemies": decided.max_active_enemies,
+                "active_spawn_points": decided.active_spawn_points,
+            },
+        )
+    except Exception as e:
+        print(f"[PDDA] log_decision_window échoué : {e}")
 
     # Journaliser l'événement complet (avant/après) pour la traçabilité
     logger.log(log_entry)

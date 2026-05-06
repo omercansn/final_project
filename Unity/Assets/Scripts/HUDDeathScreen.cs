@@ -33,10 +33,12 @@ public class HUDDeathScreen : MonoBehaviour
         ttRt.anchorMax = new Vector2(0.9f, 0.7f);
         ttRt.offsetMin = ttRt.offsetMax = Vector2.zero;
 
-        deathStatsText = CreateTextElement(deathPanel.transform, "DeathStats", "", 18, new Color(0.8f, 0.85f, 0.9f, 1f), TextAnchor.MiddleCenter);
+        deathStatsText = CreateTextElement(deathPanel.transform, "DeathStats", "", 18, new Color(0.85f, 0.9f, 0.95f, 1f), TextAnchor.MiddleCenter);
+        deathStatsText.supportRichText = true;
         RectTransform dsRt = deathStatsText.GetComponent<RectTransform>();
-        dsRt.anchorMin = new Vector2(0.15f, 0.35f);
-        dsRt.anchorMax = new Vector2(0.85f, 0.55f);
+        // Wider band so the multi-line stats block fits side-by-side aligned text.
+        dsRt.anchorMin = new Vector2(0.20f, 0.30f);
+        dsRt.anchorMax = new Vector2(0.80f, 0.55f);
         dsRt.offsetMin = dsRt.offsetMax = Vector2.zero;
 
         deathRestartText = CreateTextElement(deathPanel.transform, "RestartHint", "[ ESPACE ]  ou  [ ENTREE ]  pour recommencer", 14, new Color(accentColor.r, accentColor.g, accentColor.b, 0.7f), TextAnchor.MiddleCenter);
@@ -57,12 +59,7 @@ public class HUDDeathScreen : MonoBehaviour
         if (isGameOver && !deathPanel.activeSelf)
         {
             deathPanel.SetActive(true);
-
-            float survTime = GameManager.Instance != null ? GameManager.Instance.survivalTime : 0f;
-            int min = Mathf.FloorToInt(survTime / 60f);
-            int sec = Mathf.FloorToInt(survTime % 60f);
-
-            deathStatsText.text = $"Temps de survie : {min:00}:{sec:00}\n";
+            deathStatsText.text = BuildStatsText();
         }
         else if (!isGameOver && deathPanel.activeSelf)
         {
@@ -76,6 +73,54 @@ public class HUDDeathScreen : MonoBehaviour
             c.a = alpha;
             deathRestartText.color = c;
         }
+    }
+
+    /// <summary>
+    /// Build the multi-line summary shown on the death panel. Pulls from
+    /// GameplayTelemetryCollector for raw counters and PddaApiClient.LastMeta
+    /// for the latest sigma value (used to label the flow zone).
+    /// </summary>
+    private string BuildStatsText()
+    {
+        float survTime = GameManager.Instance != null ? GameManager.Instance.survivalTime : 0f;
+        int min = Mathf.FloorToInt(survTime / 60f);
+        int sec = Mathf.FloorToInt(survTime % 60f);
+
+        var tc = GameplayTelemetryCollector.Instance;
+        int kills = tc != null ? tc.SessionKills : 0;
+        int shots = tc != null ? tc.SessionShotsFired : 0;
+        int hits  = tc != null ? tc.SessionShotsHit : 0;
+        float acc = (tc != null && shots > 0) ? (float)hits / shots : 0f;
+        float dmg = tc != null ? tc.SessionDamageTaken : 0f;
+        float ttk = tc != null ? tc.SessionAvgTtk : 0f;
+
+        // Sigma + zone label come from the last decision returned by Python.
+        var meta = PddaApiClient.LastMeta;
+        string sigmaLine;
+        if (meta != null)
+        {
+            string zone;
+            Color zoneColor;
+            if (meta.sigma < 0.35f)      { zone = "FAIBLE";  zoneColor = new Color(0.5f, 1f, 0.6f); }
+            else if (meta.sigma > 0.65f) { zone = "ELEVE";   zoneColor = new Color(1f, 0.5f, 0.5f); }
+            else                         { zone = "FLOW";    zoneColor = new Color(1f, 0.85f, 0.4f); }
+            string hex = ColorUtility.ToHtmlStringRGB(zoneColor);
+            sigmaLine = $"Stress (sigma)    : {meta.sigma:F2}   <color=#{hex}>[{zone}]</color>";
+        }
+        else
+        {
+            sigmaLine = "Stress (sigma)    : -";
+        }
+
+        // Use rich text so the zone label can be coloured.
+        deathStatsText.supportRichText = true;
+        return
+            $"Temps de survie   : {min:00}:{sec:00}\n" +
+            $"Eliminations      : {kills}\n" +
+            $"Tirs / Touches    : {hits} / {shots}    (precision {acc * 100f:F1}%)\n" +
+            $"Degats subis      : {dmg:F0} HP\n" +
+            $"Time-to-kill moy. : {ttk:F2} s\n" +
+            $"{sigmaLine}";
     }
 
     private Text CreateTextElement(Transform parent, string name, string content, int fontSize, Color color, TextAnchor alignment)

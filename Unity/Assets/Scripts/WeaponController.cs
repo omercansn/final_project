@@ -147,10 +147,13 @@ public class WeaponController : MonoBehaviour
             Destroy(bullet);
         }
 
-        // Appliquer les dégâts si un ennemi a été touché par le Raycast
+        // Appliquer les dégâts si un ennemi a été touché par le Raycast.
+        // Le hit-marker rouge ("kill") est déclenché automatiquement via
+        // EnemyController.OnEnemyDied — pas besoin de le gérer ici.
         if (hitEnemy != null)
         {
             GameplayTelemetryCollector.ReportShotHit();
+            HitMarkerEffect.FlashHit();
             hitEnemy.TakeDamage(damage);
         }
     }

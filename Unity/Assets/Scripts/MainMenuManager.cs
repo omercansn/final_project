@@ -331,6 +331,11 @@ public class MainMenuManager : MonoBehaviour
         UpdateStatus($"Démarrage du serveur PDDA ({mode})...", _accentColor);
 
         PddaServerLauncher launcher = PddaServerLauncher.Instance;
+        if (launcher == null)
+        {
+            GameObject launcherObj = new GameObject("PddaServerLauncher");
+            launcher = launcherObj.AddComponent<PddaServerLauncher>();
+        }
 
         // S'abonner aux événements
         launcher.OnServerReady += OnServerReady;
@@ -342,8 +347,11 @@ public class MainMenuManager : MonoBehaviour
 
     private void OnServerReady()
     {
-        PddaServerLauncher.Instance.OnServerReady -= OnServerReady;
-        PddaServerLauncher.Instance.OnServerError -= OnServerStartError;
+        if (PddaServerLauncher.Instance != null)
+        {
+            PddaServerLauncher.Instance.OnServerReady -= OnServerReady;
+            PddaServerLauncher.Instance.OnServerError -= OnServerStartError;
+        }
 
         UpdateStatus("Serveur prêt ! Chargement de la partie...", _accentColor);
 
@@ -353,8 +361,11 @@ public class MainMenuManager : MonoBehaviour
 
     private void OnServerStartError(string error)
     {
-        PddaServerLauncher.Instance.OnServerReady -= OnServerReady;
-        PddaServerLauncher.Instance.OnServerError -= OnServerStartError;
+        if (PddaServerLauncher.Instance != null)
+        {
+            PddaServerLauncher.Instance.OnServerReady -= OnServerReady;
+            PddaServerLauncher.Instance.OnServerError -= OnServerStartError;
+        }
 
         UpdateStatus($"Erreur : {error}", _dangerColor);
         _isLoading = false;

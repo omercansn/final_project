@@ -72,6 +72,13 @@ public class InGameMenuManager : MonoBehaviour
 
     public void TogglePause()
     {
+        if (pausePanel == null)
+        {
+            Debug.LogWarning("[InGameMenu] pausePanel null — reconstruction de l'UI.");
+            CreatePauseMenuUI();
+            if (pausePanel == null) return;
+        }
+
         isPaused = !isPaused;
         pausePanel.SetActive(isPaused);
 
@@ -112,6 +119,17 @@ public class InGameMenuManager : MonoBehaviour
 
     private void ToggleWebcam()
     {
+        // After a scene reload (MainMenu → game), the singleton InGameMenuManager
+        // survives but its Canvas children can be destroyed by the scene unload
+        // if Unity garbage-collected the persistent root. Rebuild the UI if any
+        // critical reference is missing or its underlying GameObject is dead.
+        if (webcamDisplay == null || pausePanel == null)
+        {
+            Debug.LogWarning("[InGameMenu] UI references invalides — reconstruction.");
+            CreatePauseMenuUI();
+            if (webcamDisplay == null) return; // give up if rebuild failed
+        }
+
         isWebcamActive = !isWebcamActive;
         webcamDisplay.gameObject.SetActive(isWebcamActive);
         if (webcamErrorText != null) webcamErrorText.text = "";
@@ -127,6 +145,54 @@ public class InGameMenuManager : MonoBehaviour
         {
             if (_pollCoroutine != null) { StopCoroutine(_pollCoroutine); _pollCoroutine = null; }
         }
+    }
+
+    private IEnumerator SendEndSession()
+    {
+        using UnityWebRequest req = new UnityWebRequest("http://127.0.0.1:8000/end_session", "POST");
+        req.uploadHandler = new UploadHandlerRaw(new byte[0]);
+        req.downloadHandler = new DownloadHandlerBuffer();
+        req.SetRequestHeader("Content-Type", "application/json");
+        req.timeout = 1;
+        yield return req.SendWebRequest();
+    }
+
+    /// <summary>
+    /// Shows the NASA-TLX panel; once it is dismissed (submit or skip), closes
+    /// the session, stops the Python server, and returns to MainMenu. This is
+    /// the single place where the TLX is collected — not on every death.
+    /// </summary>
+    private void ShowTlxThenQuitToMainMenu()
+    {
+        // Reuse an existing panel if somehow already open
+        NasaTlxPanel existing = FindFirstObjectByType<NasaTlxPanel>();
+        if (existing == null)
+        {
+            GameObject tlxObj = new GameObject("NasaTlxPanel");
+            existing = tlxObj.AddComponent<NasaTlxPanel>();
+        }
+
+        existing.OnComplete = () =>
+        {
+            StartCoroutine(FinalizeQuitToMainMenu());
+        };
+    }
+
+    private IEnumerator FinalizeQuitToMainMenu()
+    {
+        // Close the session row in SQLite (sets ended_at). Best-effort.
+        yield return SendEndSession();
+
+        if (PddaServerLauncher.Instance != null)
+        {
+            PddaServerLauncher.Instance.StopServer();
+            Destroy(PddaServerLauncher.Instance.gameObject);
+        }
+
+        // Restore time scale before scene load so MainMenu runs normally.
+        Time.timeScale = 1f;
+        isPaused = false;
+        SceneManager.LoadScene("MainMenu");
     }
 
     private IEnumerator PollWebcamFrame()
@@ -201,19 +267,19 @@ public class InGameMenuManager : MonoBehaviour
         // 5. Create Quit Button
         GameObject quitBtnObj = CreateButton("QuitButton", "Back to Main Menu", pausePanel.transform, new Vector2(0, -55));
         quitBtnObj.GetComponent<Button>().onClick.AddListener(() => {
-            Time.timeScale = 1f;
+            // Keep the game frozen (timeScale=0) while TLX is shown so the
+            // player isn't pressured by enemies still moving in the background.
+            // Time will be restored right before loading MainMenu.
             if (_pollCoroutine != null) { StopCoroutine(_pollCoroutine); _pollCoroutine = null; }
             if (webcamTex != null) { Destroy(webcamTex); webcamTex = null; }
-            isPaused = false;
             pausePanel.SetActive(false);
-            if (PddaServerLauncher.Instance != null)
-            {
-                PddaServerLauncher.Instance.StopServer();
-                Destroy(PddaServerLauncher.Instance.gameObject);
-            }
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            SceneManager.LoadScene("MainMenu");
+
+            // Show NASA-TLX once on quit; tear everything down only after the
+            // panel is dismissed (submit or skip). The panel itself POSTs the
+            // scores, then OnComplete chains end_session + server stop + scene load.
+            ShowTlxThenQuitToMainMenu();
         });
 
         // 6b. HUD hint — always visible, bottom-right corner

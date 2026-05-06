@@ -54,6 +54,10 @@ public class PddaServerLauncher : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
         StopServer();
     }
 
@@ -76,15 +80,30 @@ public class PddaServerLauncher : MonoBehaviour
         Status = ServerStatus.Starting;
         StatusMessage = "Démarrage du serveur PDDA...";
 
-        // Trouver le chemin du dossier DDA_Model
-        string dda_path = Path.GetFullPath(
+        // Resolve the DDA_Model directory.
+        //  - Editor: sibling of the Unity project root (../../DDA_Model from Assets/)
+        //  - Built Player: shipped inside StreamingAssets/DDA_Model
+        // Try the editor layout first; fall back to StreamingAssets so the
+        // built game works without any manual setup.
+        string editorPath = Path.GetFullPath(
             Path.Combine(Application.dataPath, "..", "..", "DDA_Model"));
+        string streamingPath = Path.Combine(Application.streamingAssetsPath, "DDA_Model");
 
-        if (!Directory.Exists(dda_path))
+        string dda_path;
+        if (Directory.Exists(editorPath))
         {
-            SetError($"Dossier DDA_Model introuvable : {dda_path}");
+            dda_path = editorPath;
+        }
+        else if (Directory.Exists(streamingPath))
+        {
+            dda_path = streamingPath;
+        }
+        else
+        {
+            SetError($"Dossier DDA_Model introuvable. Editor: {editorPath} | Build: {streamingPath}");
             return;
         }
+        UnityEngine.Debug.Log($"[PddaLauncher] DDA_Model utilise : {dda_path}");
 
         string emotionFlag = withCamera ? "on" : "off";
 
