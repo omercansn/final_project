@@ -153,6 +153,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PddaApiClient
   decideUrl: http://127.0.0.1:8000/decide
+  apiKey: pdda$LZtAkp7e2ORqqDDUsBZyeV3zGDb7caum
   decisionIntervalSeconds: 5
   spawnSettings: {fileID: 47015332}
   telemetryCollector: {fileID: 47015336}
@@ -223,6 +224,7 @@ MonoBehaviour:
   sessionStartTime: 0
   survivalTime: 0
   isGameOver: 0
+  isCalibrating: 0
   cameraState: {fileID: 0}
   spawnManager: {fileID: 47015334}
 --- !u!114 &47015336

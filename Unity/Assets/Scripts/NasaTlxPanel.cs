@@ -80,11 +80,12 @@ public class NasaTlxPanel : MonoBehaviour
 
     private IEnumerator PostTlxThenComplete(string json)
     {
-        using UnityWebRequest req = new UnityWebRequest("http://127.0.0.1:8000/nasa_tlx", "POST");
+        using UnityWebRequest req = new UnityWebRequest(PddaApiClient.ServerBaseUrl + "/nasa_tlx", "POST");
         byte[] body = Encoding.UTF8.GetBytes(json);
         req.uploadHandler = new UploadHandlerRaw(body);
         req.downloadHandler = new DownloadHandlerBuffer();
         req.SetRequestHeader("Content-Type", "application/json");
+        req.SetRequestHeader("X-API-Key", PddaApiClient.ApiKey);
         req.timeout = 3;
         yield return req.SendWebRequest();
         if (req.result != UnityWebRequest.Result.Success)

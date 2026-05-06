@@ -60,3 +60,17 @@ sysinfo.txt
 
 # Ignore auto-generated documentation extraction artifacts if needed
 *.extracted.txt
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Database and logs
+*.db
+*.jsonl
+
+# Unity Settings (auto-generated)
+Unity/Assets/Settings/
+
+# SSH artifact
+root@/

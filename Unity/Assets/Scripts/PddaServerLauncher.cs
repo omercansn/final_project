@@ -45,6 +45,13 @@ public class PddaServerLauncher : MonoBehaviour
         }
         Instance = this;
         DontDestroyOnLoad(gameObject);
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        Status = ServerStatus.Running;
+        StatusMessage = "Serveur distant actif (WebGL)";
+        OnServerReady?.Invoke();
+        enabled = false;
+#endif
     }
 
     private void OnApplicationQuit()
@@ -70,6 +77,12 @@ public class PddaServerLauncher : MonoBehaviour
     /// </summary>
     public void StartServer(bool withCamera, bool withAccuracy, bool withDamage, bool withTTK)
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        Status = ServerStatus.Running;
+        StatusMessage = "Serveur distant actif (WebGL)";
+        OnServerReady?.Invoke();
+        return;
+#endif
         if (Status == ServerStatus.Running || Status == ServerStatus.Starting)
         {
             UnityEngine.Debug.Log("[PddaLauncher] Serveur déjà actif.");

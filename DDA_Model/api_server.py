@@ -23,17 +23,30 @@ Analyse émotionnelle (Phase 3+) :
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Response, Security, HTTPException, status, Depends
+from fastapi.security import APIKeyHeader
 
 from api_contract import DecideRequest, DecideResponse, DecisionModel, MetaModel
 from config import PDDAConfig
 from data_logger import DataLogger
 from schemas import DifficultyParams, TelemetryWindow
 from session_db import SessionDB
+from dotenv import load_dotenv
 
 # --- Initialisation de l'application et des composants ---
 
+load_dotenv()
+API_KEY = os.getenv("PDDA_API_KEY", "pdda_secret_key_2026_xyz")
+API_KEY_NAME = "X-API-Key"
+api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=True)
+
+def get_api_key(api_key: str = Security(api_key_header)):
+    if api_key != API_KEY:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid API Key")
+    return api_key
+
 app = FastAPI(title="PDDA Local API", version="0.3.0")
+_auth = [Depends(get_api_key)]
 
 cfg = PDDAConfig()                     # Configuration centralisée des seuils
 logger = DataLogger()                  # Journaliseur JSONL en ajout seul
@@ -136,7 +149,7 @@ else:
 # --- Routes ---
 
 
-@app.get("/webcam_frame")
+@app.get("/webcam_frame", dependencies=_auth)
 def webcam_frame() -> Response:
     """Return the latest webcam frame as a JPEG image.
 
@@ -170,7 +183,7 @@ def health() -> dict:
     return result
 
 
-@app.get("/start_session")
+@app.get("/start_session", dependencies=_auth)
 def start_session(is_restart: bool = False, nickname: str | None = None) -> dict:
     """
     Initialiser une nouvelle session de jeu.
@@ -274,7 +287,7 @@ def start_session(is_restart: bool = False, nickname: str | None = None) -> dict
     }
 
 
-@app.post("/end_session")
+@app.post("/end_session", dependencies=_auth)
 def end_session(payload: dict | None = None) -> dict:
     """Mark the current session as ended (sets ended_at timestamp).
 
@@ -290,7 +303,7 @@ def end_session(payload: dict | None = None) -> dict:
     return {"status": "ok", "session_id": sid}
 
 
-@app.post("/nasa_tlx")
+@app.post("/nasa_tlx", dependencies=_auth)
 def nasa_tlx(payload: dict) -> dict:
     """Save the NASA-TLX questionnaire response submitted by Unity after death.
 
@@ -311,7 +324,7 @@ def nasa_tlx(payload: dict) -> dict:
     return {"status": "ok", "session_id": sid}
 
 
-@app.post("/decide", response_model=DecideResponse)
+@app.post("/decide", response_model=DecideResponse, dependencies=_auth)
 def decide(payload: DecideRequest) -> DecideResponse:
     """
     Point d'entrée principal de la boucle de décision PDDA.
@@ -516,3 +529,4 @@ def decide(payload: DecideRequest) -> DecideResponse:
         ),
         meta=MetaModel(**meta_dict),
     )
+

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Text;
+using System.IO;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -12,7 +13,10 @@ using UnityEngine.Networking;
 public class PddaApiClient : MonoBehaviour
 {
     [Header("Point de terminaison")]
-    [SerializeField] private string decideUrl = "http://127.0.0.1:8000/decide";
+    [SerializeField] private string decideUrl = "http://YOUR_SERVER_IP:8000/decide";
+    [SerializeField] private string apiKey = "pdda_secret_key_2026_xyz";
+    public static string ApiKey { get; private set; } = "pdda_secret_key_2026_xyz";
+    public static string ServerBaseUrl { get; private set; } = "http://127.0.0.1:8000";
     [SerializeField] private float decisionIntervalSeconds = 5f;
 
     [Header("Références")]
@@ -33,26 +37,62 @@ public class PddaApiClient : MonoBehaviour
 
     private void Start()
     {
-        // Vérifier que les références obligatoires sont assignées
         if (spawnSettings == null || telemetryCollector == null)
         {
-            Debug.LogError(
-                "PddaApiClient : Références obligatoires manquantes.");
+            Debug.LogError("PddaApiClient : Références obligatoires manquantes.");
             enabled = false;
             return;
         }
 
-        // Synchroniser la cadence de décision avec la durée de la fenêtre
         if (telemetryCollector.DecisionWindowSeconds > 0f)
-        {
-            decisionIntervalSeconds =
-                telemetryCollector.DecisionWindowSeconds;
-        }
+            decisionIntervalSeconds = telemetryCollector.DecisionWindowSeconds;
 
-        // Initialiser la session avant de démarrer la boucle
+        StartCoroutine(LoadConfigThenStart());
+    }
+
+    private IEnumerator LoadConfigThenStart()
+    {
+        yield return StartCoroutine(LoadConfigFromEnv());
         StartCoroutine(InitializeSession());
     }
 
+    private IEnumerator LoadConfigFromEnv()
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // WebGL'de .env dosyası herkese açık olacağından okumak yerine
+        // production değerleri direkt kullanıyoruz.
+        ServerBaseUrl = "https://pdda.servequake.com";
+        decideUrl = "https://pdda.servequake.com/decide";
+        ApiKey = apiKey;
+        yield return null;
+#else
+        string envPath = Path.Combine(Application.streamingAssetsPath, "DDA_Model", ".env");
+        if (File.Exists(envPath))
+            ParseEnv(File.ReadAllText(envPath));
+        else
+            Debug.LogWarning("[PDDA] Securite: Aucun fichier .env trouve dans StreamingAssets.");
+        yield return null;
+#endif
+    }
+
+    private void ParseEnv(string content)
+    {
+        foreach (string line in content.Split('\n'))
+        {
+            string l = line.Trim();
+            if (l.StartsWith("SERVER_IP="))
+            {
+                string ip = l.Substring("SERVER_IP=".Length).Trim();
+                ServerBaseUrl = $"https://{ip}";
+                decideUrl = $"https://{ip}/decide";
+            }
+            else if (l.StartsWith("API_KEY="))
+            {
+                apiKey = l.Substring("API_KEY=".Length).Trim();
+                ApiKey = apiKey;
+            }
+        }
+    }
     private IEnumerator InitializeSession()
     {
         // Construire l'URL avec le paramètre is_restart
@@ -74,6 +114,7 @@ public class PddaApiClient : MonoBehaviour
         }
         
         using UnityWebRequest request = UnityWebRequest.Get(startUrl);
+        request.SetRequestHeader("X-API-Key", apiKey);
         yield return request.SendWebRequest();
 
         if (request.result == UnityWebRequest.Result.Success)
@@ -171,6 +212,7 @@ public class PddaApiClient : MonoBehaviour
         request.uploadHandler = new UploadHandlerRaw(bodyRaw);
         request.downloadHandler = new DownloadHandlerBuffer();
         request.SetRequestHeader("Content-Type", "application/json");
+        request.SetRequestHeader("X-API-Key", apiKey);
 
         yield return request.SendWebRequest();
 

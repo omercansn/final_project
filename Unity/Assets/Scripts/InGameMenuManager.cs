@@ -25,7 +25,7 @@ public class InGameMenuManager : MonoBehaviour
     private Texture2D webcamTex;
     private bool isWebcamActive = false;
     private Coroutine _pollCoroutine;
-    private const string WebcamFrameUrl = "http://127.0.0.1:8000/webcam_frame";
+    private static string WebcamFrameUrl => PddaApiClient.ServerBaseUrl + "/webcam_frame";
 
     private void Awake()
     {
@@ -149,10 +149,11 @@ public class InGameMenuManager : MonoBehaviour
 
     private IEnumerator SendEndSession()
     {
-        using UnityWebRequest req = new UnityWebRequest("http://127.0.0.1:8000/end_session", "POST");
+        using UnityWebRequest req = new UnityWebRequest(PddaApiClient.ServerBaseUrl + "/end_session", "POST");
         req.uploadHandler = new UploadHandlerRaw(new byte[0]);
         req.downloadHandler = new DownloadHandlerBuffer();
         req.SetRequestHeader("Content-Type", "application/json");
+        req.SetRequestHeader("X-API-Key", PddaApiClient.ApiKey);
         req.timeout = 1;
         yield return req.SendWebRequest();
     }
@@ -202,6 +203,7 @@ public class InGameMenuManager : MonoBehaviour
         while (isWebcamActive)
         {
             using UnityWebRequest req = UnityWebRequest.Get(WebcamFrameUrl);
+            req.SetRequestHeader("X-API-Key", PddaApiClient.ApiKey);
             yield return req.SendWebRequest();
 
             if (req.result == UnityWebRequest.Result.Success && req.downloadHandler.data.Length > 0)
