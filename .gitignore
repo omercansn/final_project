@@ -78,3 +78,4 @@ root@/
 # Bundled Python copy used as fallback for standalone builds. Must NOT be
 # committed: it duplicates DDA_Model/ and leaks server source into clients.
 Unity/Assets/StreamingAssets/DDA_Model/
+backup_ssh.txt

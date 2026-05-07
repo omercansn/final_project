@@ -300,10 +300,14 @@ public class MainMenuManager : MonoBehaviour
             PlayerPrefs.SetString("PlayerNickname", _inputNickname.text);
             PlayerPrefs.SetString("TempNickname", _inputNickname.text);
         }
-        else 
+        else
         {
             PlayerPrefs.DeleteKey("TempNickname");
         }
+
+        // Persist camera consent so PddaApiClient knows whether to fire up
+        // getUserMedia after /start_session returns its token.
+        PlayerPrefs.SetInt("CameraConsent", _tglCamera != null && _tglCamera.isOn ? 1 : 0);
         PlayerPrefs.Save();
 
         StartGame(_tglCamera.isOn, _tglAccuracy.isOn, _tglDamage.isOn, _tglTTK.isOn);

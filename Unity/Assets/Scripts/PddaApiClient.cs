@@ -143,7 +143,18 @@ public class PddaApiClient : MonoBehaviour
 
             // Persist the per-session token so every other endpoint can be reached.
             if (response != null && !string.IsNullOrEmpty(response.session_token))
+            {
                 SessionToken = response.session_token;
+
+                // If the player consented to camera analysis at the menu, start
+                // the browser-side capture loop now that we have a token.
+                if (PlayerPrefs.GetInt("CameraConsent", 0) == 1 && !PddaWebCamera.IsActive)
+                {
+                    string uploadUrl = ServerBaseUrl.TrimEnd('/') + "/upload_frame";
+                    PddaWebCamera.StartCapture(uploadUrl, SessionToken, 2000);
+                    Debug.Log("[PDDA] Browser camera capture demandée.");
+                }
+            }
 
             if (response != null && GameManager.Instance != null)
             {

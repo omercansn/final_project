@@ -178,16 +178,28 @@ controller, controller_id = _init_controller()
 
 _EMOTION_ENV = os.environ.get("PDDA_EMOTION", "off").lower()
 _emotion_active = False
+_emotion_mode = "off"  # "off" | "webcam" | "upload"
 
-if _EMOTION_ENV == "on":
+if _EMOTION_ENV in ("on", "webcam"):
+    # Legacy local-webcam path — opens cv2 capture on the server itself.
     try:
-        from emotion_analyzer import start_emotion_analyzer, emotion_state
+        from emotion_analyzer import start_emotion_analyzer, emotion_state  # noqa: F401
 
         start_emotion_analyzer()
         _emotion_active = True
-        print("[PDDA] Analyse émotionnelle activée (webcam en arrière-plan)")
+        _emotion_mode = "webcam"
+        print("[PDDA] Analyse émotionnelle activée (webcam locale)")
     except Exception as e:
         print(f"[PDDA] Échec de l'analyse émotionnelle ({e}) — désactivée")
+elif _EMOTION_ENV == "upload":
+    # Browser-camera path: frames are POSTed by the WebGL client. No cv2 /
+    # mediapipe / deepface imports happen here, so the server stays light.
+    from web_emotion import start_emotion_analyzer as _start_web, emotion_state  # noqa: F401
+
+    _start_web()
+    _emotion_active = True
+    _emotion_mode = "upload"
+    print("[PDDA] Analyse émotionnelle activée (frames navigateur)")
 else:
     print("[PDDA] Analyse émotionnelle désactivée (PDDA_EMOTION=off)")
 
@@ -199,21 +211,48 @@ else:
 def webcam_frame() -> Response:
     """Return the latest webcam frame as a JPEG image.
 
-    Unity polls this endpoint to display what the emotion analyzer sees,
-    avoiding the camera conflict that occurs when two processes try to
-    open the same device simultaneously.
+    Source depends on `_emotion_mode`:
+      - "webcam": the cv2 capture loop in emotion_analyzer.py
+      - "upload": the buffer fed by /upload_frame from the browser
+      - "off"   : 204 No Content
     """
     if not _emotion_active:
-        return Response(status_code=204)  # No content — camera not running
+        return Response(status_code=204)
 
-    from emotion_analyzer import _latest_frame_jpeg, _frame_lock
-    with _frame_lock:
-        data = _latest_frame_jpeg
+    data: bytes | None = None
+    if _emotion_mode == "webcam":
+        from emotion_analyzer import _latest_frame_jpeg, _frame_lock
+        with _frame_lock:
+            data = _latest_frame_jpeg
+    elif _emotion_mode == "upload":
+        from web_emotion import get_latest_frame
+        data = get_latest_frame()
 
     if data is None:
         return Response(status_code=204)
-
     return Response(content=data, media_type="image/jpeg")
+
+
+@app.post("/upload_frame", dependencies=_auth)
+async def upload_frame(request: Request) -> dict:
+    """Accept a JPEG frame from the WebGL client (browser-camera mode).
+
+    The body is the raw JPEG bytes (Content-Type: image/jpeg). We deliberately
+    avoid multipart parsing to keep the request lightweight — Unity's
+    UploadHandlerRaw posts the bytes directly.
+    """
+    if _emotion_mode != "upload":
+        raise HTTPException(status_code=400, detail="Server is not in upload mode")
+
+    body = await request.body()
+    if not body:
+        raise HTTPException(status_code=400, detail="Empty frame")
+    if len(body) > 2 * 1024 * 1024:  # 2 MB safety cap
+        raise HTTPException(status_code=413, detail="Frame too large")
+
+    from web_emotion import feed_frame
+    feed_frame(body)
+    return {"status": "ok", "size": len(body)}
 
 
 @app.get("/health")

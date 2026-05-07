@@ -184,6 +184,10 @@ public class InGameMenuManager : MonoBehaviour
         // Close the session row in SQLite (sets ended_at). Best-effort.
         yield return SendEndSession();
 
+        // Release the browser camera so the recording light turns off the
+        // moment the player returns to the menu.
+        PddaWebCamera.StopCapture();
+
         if (PddaServerLauncher.Instance != null)
         {
             PddaServerLauncher.Instance.StopServer();
