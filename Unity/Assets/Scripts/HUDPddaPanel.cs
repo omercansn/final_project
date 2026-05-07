@@ -23,8 +23,8 @@ public class HUDPddaPanel : MonoBehaviour
         dangerColor = danger;
         warningColor = warning;
 
-        float panelWidth = 350f;
-        float panelHeight = 220f;
+        float panelWidth = 360f;
+        float panelHeight = 250f;
 
         GameObject container = new GameObject("PDDA_Panel", typeof(RectTransform));
         container.transform.SetParent(parent, false);
@@ -59,9 +59,12 @@ public class HUDPddaPanel : MonoBehaviour
         srt.sizeDelta = new Vector2(-20, 1);
         yPos -= 6;
 
+        // Body content is six lines: stats (×2), separator, then 3 meta lines.
+        // Sized to 6 × lineH so nothing overflows on the bottom edge.
+        const int bodyLines = 6;
         pddaBodyText = CreateTextElement(container.transform, "Body", "...", 11, new Color(0.8f, 0.85f, 0.9f, 1f), TextAnchor.UpperLeft);
-        SetAnchored(pddaBodyText, 12, yPos, panelWidth - 24, lineH * 5);
-        yPos -= lineH * 5 + 4;
+        SetAnchored(pddaBodyText, 12, yPos, panelWidth - 24, lineH * bodyLines);
+        yPos -= lineH * bodyLines + 4;
 
         stressLabelText = CreateTextElement(container.transform, "StressLabel", "STRESS: 0.000 [---]", 12, accentColor, TextAnchor.MiddleLeft);
         SetAnchored(stressLabelText, 12, yPos, panelWidth - 24, lineH);

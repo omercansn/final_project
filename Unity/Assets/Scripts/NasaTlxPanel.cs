@@ -85,7 +85,7 @@ public class NasaTlxPanel : MonoBehaviour
         req.uploadHandler = new UploadHandlerRaw(body);
         req.downloadHandler = new DownloadHandlerBuffer();
         req.SetRequestHeader("Content-Type", "application/json");
-        req.SetRequestHeader("X-API-Key", PddaApiClient.ApiKey);
+        req.SetRequestHeader(PddaApiClient.TokenHeader, PddaApiClient.SessionToken);
         req.timeout = 3;
         yield return req.SendWebRequest();
         if (req.result != UnityWebRequest.Result.Success)

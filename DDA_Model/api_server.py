@@ -21,9 +21,11 @@ Analyse émotionnelle (Phase 3+) :
 """
 
 import os
+import secrets
+import time as _time_mod
 from pathlib import Path
 
-from fastapi import FastAPI, Response, Security, HTTPException, status, Depends
+from fastapi import FastAPI, Request, Response, Security, HTTPException, status, Depends
 from fastapi.security import APIKeyHeader
 
 from api_contract import DecideRequest, DecideResponse, DecisionModel, MetaModel
@@ -36,17 +38,61 @@ from dotenv import load_dotenv
 # --- Initialisation de l'application et des composants ---
 
 load_dotenv()
-API_KEY = os.getenv("PDDA_API_KEY", "pdda_secret_key_2026_xyz")
-API_KEY_NAME = "X-API-Key"
-api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=True)
 
-def get_api_key(api_key: str = Security(api_key_header)):
-    if api_key != API_KEY:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid API Key")
-    return api_key
+# Origin-based protection: only browsers running on these domains can bootstrap
+# a session. If the env var is unset (local dev), every origin is accepted.
+_RAW_ORIGINS = os.getenv("PDDA_ALLOWED_ORIGINS", "").strip()
+ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in _RAW_ORIGINS.split(",") if o.strip()]
 
-app = FastAPI(title="PDDA Local API", version="0.3.0")
-_auth = [Depends(get_api_key)]
+# In-memory session token store: {token: (session_id, expiry_unix)}
+_TOKEN_TTL_SECONDS = 7200  # 2h
+_session_tokens: dict[str, tuple[int, float]] = {}
+
+TOKEN_HEADER_NAME = "X-Session-Token"
+token_header = APIKeyHeader(name=TOKEN_HEADER_NAME, auto_error=True)
+
+
+def _check_origin(request: Request) -> None:
+    """Reject requests whose Origin/Referer is not in the allow-list.
+
+    When PDDA_ALLOWED_ORIGINS is empty (local dev), the check is a no-op.
+    """
+    if not ALLOWED_ORIGINS:
+        return
+    origin = (request.headers.get("origin") or "").rstrip("/")
+    referer = (request.headers.get("referer") or "").rstrip("/")
+    for allowed in ALLOWED_ORIGINS:
+        if origin == allowed or referer.startswith(allowed):
+            return
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden origin")
+
+
+def _issue_token(session_id: int) -> str:
+    """Mint a cryptographically random session token bound to a session row."""
+    token = secrets.token_urlsafe(32)
+    _session_tokens[token] = (session_id, _time_mod.time() + _TOKEN_TTL_SECONDS)
+    # Opportunistic cleanup of expired tokens to keep the dict small
+    now = _time_mod.time()
+    for t, (_, exp) in list(_session_tokens.items()):
+        if exp < now:
+            _session_tokens.pop(t, None)
+    return token
+
+
+def get_session_token(token: str = Security(token_header)) -> int:
+    """Validate the X-Session-Token header and return the bound session_id."""
+    rec = _session_tokens.get(token)
+    if rec is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid session token")
+    sid, exp = rec
+    if _time_mod.time() > exp:
+        _session_tokens.pop(token, None)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session token expired")
+    return sid
+
+
+app = FastAPI(title="PDDA Local API", version="0.4.0")
+_auth = [Depends(get_session_token)]
 
 cfg = PDDAConfig()                     # Configuration centralisée des seuils
 logger = DataLogger()                  # Journaliseur JSONL en ajout seul
@@ -183,8 +229,8 @@ def health() -> dict:
     return result
 
 
-@app.get("/start_session", dependencies=_auth)
-def start_session(is_restart: bool = False, nickname: str | None = None) -> dict:
+@app.get("/start_session")
+def start_session(request: Request, is_restart: bool = False, nickname: str | None = None) -> dict:
     """
     Initialiser une nouvelle session de jeu.
     Tente de reconnaître le joueur via la caméra et ajuste la difficulté initiale.
@@ -193,9 +239,11 @@ def start_session(is_restart: bool = False, nickname: str | None = None) -> dict
     mais la difficulté n'est PAS réinitialisée — le signal "keep" est
     renvoyé pour que Unity conserve les paramètres statiques courants.
     """
+    _check_origin(request)
+
     global _current_session_id, _calibration_active, _calibration_end_time
     import time
-    
+
     player_id = None
     player_name = "Inconnu"
     is_new = False
@@ -225,8 +273,21 @@ def start_session(is_restart: bool = False, nickname: str | None = None) -> dict
             from emotion_analyzer import identify_player_blocking
             player_id, player_name, is_new = identify_player_blocking(session_db, nickname=nickname)
         elif nickname:
-            player_name = nickname
-            is_new = True
+            # Camera off but a nickname was supplied: try to recognise the player
+            # by name first. If found, treat as a returning player (no calibration).
+            existing = session_db.find_player_by_name(nickname)
+            if existing is not None:
+                player_id = existing["id"]
+                player_name = existing["name"]
+                is_new = False
+                print(f"[PDDA] Joueur reconnu par nickname : {player_name} (id={player_id})")
+            else:
+                # First time we see this nickname — register it (empty embedding
+                # since the camera is off) and trigger calibration once.
+                player_id = session_db.save_player(nickname, [])
+                player_name = nickname
+                is_new = True
+                print(f"[PDDA] Nouveau nickname enregistré : {player_name} (id={player_id})")
         else:
             # No camera, no nickname: treat as new player if the DB has no sessions yet.
             # This ensures calibration triggers after a full database reset.
@@ -247,12 +308,18 @@ def start_session(is_restart: bool = False, nickname: str | None = None) -> dict
     # Créer la session en BDD
     _current_session_id = session_db.start_session(camera_on=_emotion_active, player_id=player_id)
     
+    # Mint a per-session token: the client uses this for every subsequent
+    # call instead of a static API key, so nothing sensitive is baked into
+    # the WebGL build.
+    session_token = _issue_token(_current_session_id)
+
     # --- Cas restart (mort du joueur) : conserver la difficulté ---
     if is_restart:
         print(f"[PDDA] Restart détecté — difficulté conservée (session #{_current_session_id})")
         return {
             "status": "ok",
             "session_id": _current_session_id,
+            "session_token": session_token,
             "player": {"id": player_id, "name": player_name},
             "initial_difficulty": None,  # Signal : ne rien changer
             "calibrating": _calibration_active
@@ -281,6 +348,7 @@ def start_session(is_restart: bool = False, nickname: str | None = None) -> dict
     return {
         "status": "ok",
         "session_id": _current_session_id,
+        "session_token": session_token,
         "player": {"id": player_id, "name": player_name},
         "initial_difficulty": diff,
         "calibrating": _calibration_active

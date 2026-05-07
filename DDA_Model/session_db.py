@@ -350,6 +350,17 @@ class SessionDB:
         )
         self.conn.commit()
 
+    def find_player_by_name(self, name: str) -> dict | None:
+        """Look up an existing player by their nickname (case-insensitive)."""
+        if not name:
+            return None
+        cursor = self.conn.execute(
+            "SELECT id, name FROM players WHERE LOWER(name) = LOWER(?) LIMIT 1",
+            (name.strip(),),
+        )
+        row = cursor.fetchone()
+        return dict(row) if row else None
+
     def get_all_players(self) -> list[dict]:
         """Récupérer tous les profils de joueurs enregistrés.
         

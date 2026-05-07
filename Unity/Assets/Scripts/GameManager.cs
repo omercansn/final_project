@@ -137,7 +137,7 @@ public class GameManager : MonoBehaviour
         req.uploadHandler = new UploadHandlerRaw(new byte[0]);
         req.downloadHandler = new DownloadHandlerBuffer();
         req.SetRequestHeader("Content-Type", "application/json");
-        req.SetRequestHeader("X-API-Key", PddaApiClient.ApiKey);
+        req.SetRequestHeader(PddaApiClient.TokenHeader, PddaApiClient.SessionToken);
         yield return req.SendWebRequest();
     }
 

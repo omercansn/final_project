@@ -14,9 +14,11 @@ public class PddaApiClient : MonoBehaviour
 {
     [Header("Point de terminaison")]
     [SerializeField] private string decideUrl = "http://YOUR_SERVER_IP:8000/decide";
-    [SerializeField] private string apiKey = "pdda_secret_key_2026_xyz";
-    public static string ApiKey { get; private set; } = "pdda_secret_key_2026_xyz";
     public static string ServerBaseUrl { get; private set; } = "http://127.0.0.1:8000";
+    // Per-session token issued by the server on /start_session. Replaces the
+    // old static API key so nothing sensitive is baked into the WebGL build.
+    public static string SessionToken { get; private set; } = "";
+    public const string TokenHeader = "X-Session-Token";
     [SerializeField] private float decisionIntervalSeconds = 5f;
 
     [Header("Références")]
@@ -59,18 +61,15 @@ public class PddaApiClient : MonoBehaviour
     private IEnumerator LoadConfigFromEnv()
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
-        // WebGL'de .env dosyası herkese açık olacağından okumak yerine
-        // production değerleri direkt kullanıyoruz.
+        // No secrets shipped with the build: only the public URL is hardcoded.
+        // The session token comes back from /start_session at runtime.
         ServerBaseUrl = "https://pdda.servequake.com";
         decideUrl = "https://pdda.servequake.com/decide";
-        ApiKey = apiKey;
         yield return null;
 #else
         string envPath = Path.Combine(Application.streamingAssetsPath, "DDA_Model", ".env");
         if (File.Exists(envPath))
             ParseEnv(File.ReadAllText(envPath));
-        else
-            Debug.LogWarning("[PDDA] Securite: Aucun fichier .env trouve dans StreamingAssets.");
         yield return null;
 #endif
     }
@@ -85,11 +84,6 @@ public class PddaApiClient : MonoBehaviour
                 string ip = l.Substring("SERVER_IP=".Length).Trim();
                 ServerBaseUrl = $"https://{ip}";
                 decideUrl = $"https://{ip}/decide";
-            }
-            else if (l.StartsWith("API_KEY="))
-            {
-                apiKey = l.Substring("API_KEY=".Length).Trim();
-                ApiKey = apiKey;
             }
         }
     }
@@ -114,13 +108,16 @@ public class PddaApiClient : MonoBehaviour
         }
         
         using UnityWebRequest request = UnityWebRequest.Get(startUrl);
-        request.SetRequestHeader("X-API-Key", apiKey);
         yield return request.SendWebRequest();
 
         if (request.result == UnityWebRequest.Result.Success)
         {
             StartSessionResponse response = JsonUtility.FromJson<StartSessionResponse>(request.downloadHandler.text);
-            
+
+            // Persist the per-session token so every other endpoint can be reached.
+            if (response != null && !string.IsNullOrEmpty(response.session_token))
+                SessionToken = response.session_token;
+
             if (response != null && GameManager.Instance != null)
             {
                 GameManager.Instance.isCalibrating = response.calibrating;                
@@ -212,7 +209,7 @@ public class PddaApiClient : MonoBehaviour
         request.uploadHandler = new UploadHandlerRaw(bodyRaw);
         request.downloadHandler = new DownloadHandlerBuffer();
         request.SetRequestHeader("Content-Type", "application/json");
-        request.SetRequestHeader("X-API-Key", apiKey);
+        request.SetRequestHeader(TokenHeader, SessionToken);
 
         yield return request.SendWebRequest();
 
@@ -372,6 +369,7 @@ public class PddaApiClient : MonoBehaviour
     {
         public string status;
         public int session_id;
+        public string session_token;
         public PlayerInfo player;
         public DecisionPayload initial_difficulty;
         public bool calibrating; // Nouveau

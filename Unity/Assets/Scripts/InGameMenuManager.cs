@@ -153,7 +153,7 @@ public class InGameMenuManager : MonoBehaviour
         req.uploadHandler = new UploadHandlerRaw(new byte[0]);
         req.downloadHandler = new DownloadHandlerBuffer();
         req.SetRequestHeader("Content-Type", "application/json");
-        req.SetRequestHeader("X-API-Key", PddaApiClient.ApiKey);
+        req.SetRequestHeader(PddaApiClient.TokenHeader, PddaApiClient.SessionToken);
         req.timeout = 1;
         yield return req.SendWebRequest();
     }
@@ -203,7 +203,7 @@ public class InGameMenuManager : MonoBehaviour
         while (isWebcamActive)
         {
             using UnityWebRequest req = UnityWebRequest.Get(WebcamFrameUrl);
-            req.SetRequestHeader("X-API-Key", PddaApiClient.ApiKey);
+            req.SetRequestHeader(PddaApiClient.TokenHeader, PddaApiClient.SessionToken);
             yield return req.SendWebRequest();
 
             if (req.result == UnityWebRequest.Result.Success && req.downloadHandler.data.Length > 0)
