@@ -45,9 +45,22 @@ class SessionDB:
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
                 name        TEXT    NOT NULL,
                 embedding   TEXT    NOT NULL,
-                created_at  TEXT    NOT NULL
+                created_at  TEXT    NOT NULL,
+                device_id   TEXT
             )
         """)
+        # Idempotent migration for legacy databases created before device_id existed.
+        try:
+            self.conn.execute("ALTER TABLE players ADD COLUMN device_id TEXT")
+        except sqlite3.OperationalError:
+            pass  # column already exists
+        try:
+            self.conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_players_device_id "
+                "ON players(device_id) WHERE device_id IS NOT NULL"
+            )
+        except sqlite3.OperationalError:
+            pass
         self.conn.execute("""
             CREATE TABLE IF NOT EXISTS sessions (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -347,6 +360,39 @@ class SessionDB:
         self.conn.execute(
             "UPDATE players SET embedding = ? WHERE id = ?",
             (emb_str, player_id),
+        )
+        self.conn.commit()
+
+    def find_player_by_device_id(self, device_id: str) -> dict | None:
+        """Look up an existing player by their browser/device UUID."""
+        if not device_id:
+            return None
+        cursor = self.conn.execute(
+            "SELECT id, name, device_id FROM players WHERE device_id = ? LIMIT 1",
+            (device_id,),
+        )
+        row = cursor.fetchone()
+        return dict(row) if row else None
+
+    def save_player_with_device(self, name: str, device_id: str) -> int:
+        """Register a new device-bound player (no facial embedding yet)."""
+        utc3 = timezone(timedelta(hours=3))
+        ts = datetime.now(utc3).strftime("%Y-%m-%d %H:%M:%S")
+        cursor = self.conn.execute(
+            "INSERT INTO players (name, embedding, created_at, device_id) "
+            "VALUES (?, ?, ?, ?)",
+            (name, json.dumps([]), ts, device_id),
+        )
+        self.conn.commit()
+        return cursor.lastrowid
+
+    def update_player_nickname(self, player_id: int, name: str) -> None:
+        """Rename an existing player while preserving their identity."""
+        if not name:
+            return
+        self.conn.execute(
+            "UPDATE players SET name = ? WHERE id = ?",
+            (name.strip(), player_id),
         )
         self.conn.commit()
 

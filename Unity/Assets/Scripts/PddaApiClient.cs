@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.IO;
 using UnityEngine;
@@ -19,7 +21,25 @@ public class PddaApiClient : MonoBehaviour
     // old static API key so nothing sensitive is baked into the WebGL build.
     public static string SessionToken { get; private set; } = "";
     public const string TokenHeader = "X-Session-Token";
+
+    // Stable browser-side UUID. Source of truth for player identity now that
+    // nicknames are display-only.
+    public static string DeviceId { get; private set; } = "";
     [SerializeField] private float decisionIntervalSeconds = 5f;
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [DllImport("__Internal")] private static extern string PddaGetDeviceId();
+#endif
+
+    private static string ResolveDeviceId()
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        try { return PddaGetDeviceId(); }
+        catch { return SystemInfo.deviceUniqueIdentifier; }
+#else
+        return SystemInfo.deviceUniqueIdentifier;
+#endif
+    }
 
     [Header("Références")]
     [SerializeField] private SpawnSettingsApplier spawnSettings;
@@ -89,23 +109,30 @@ public class PddaApiClient : MonoBehaviour
     }
     private IEnumerator InitializeSession()
     {
+        // Resolve the persistent device id once per session — this is the
+        // primary identity key on the server side now.
+        if (string.IsNullOrEmpty(DeviceId))
+            DeviceId = ResolveDeviceId() ?? "";
+
         // Construire l'URL avec le paramètre is_restart
         string startUrl = decideUrl.Replace("/decide", "/start_session");
+        var query = new List<string>();
         if (_sessionInitialized)
         {
-            // Restart après mort : nouvelle session en BDD mais PAS de reset de difficulté
-            startUrl += "?is_restart=true";
+            query.Add("is_restart=true");
             Debug.Log("[PDDA] Restart détecté — conservation de la difficulté courante.");
         }
         else
         {
-            Debug.Log("[PDDA] Premier lancement — identification faciale en cours...");
+            Debug.Log("[PDDA] Premier lancement — identification de l'appareil...");
             string nickname = PlayerPrefs.GetString("TempNickname", "");
             if (!string.IsNullOrEmpty(nickname))
-            {
-                startUrl += $"?nickname={UnityEngine.Networking.UnityWebRequest.EscapeURL(nickname)}";
-            }
+                query.Add($"nickname={UnityWebRequest.EscapeURL(nickname)}");
         }
+        if (!string.IsNullOrEmpty(DeviceId))
+            query.Add($"device_id={UnityWebRequest.EscapeURL(DeviceId)}");
+        if (query.Count > 0)
+            startUrl += "?" + string.Join("&", query);
         
         using UnityWebRequest request = UnityWebRequest.Get(startUrl);
         yield return request.SendWebRequest();

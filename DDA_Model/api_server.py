@@ -230,7 +230,12 @@ def health() -> dict:
 
 
 @app.get("/start_session")
-def start_session(request: Request, is_restart: bool = False, nickname: str | None = None) -> dict:
+def start_session(
+    request: Request,
+    is_restart: bool = False,
+    nickname: str | None = None,
+    device_id: str | None = None,
+) -> dict:
     """
     Initialiser une nouvelle session de jeu.
     Tente de reconnaître le joueur via la caméra et ajuste la difficulté initiale.
@@ -272,9 +277,30 @@ def start_session(request: Request, is_restart: bool = False, nickname: str | No
         if _emotion_active:
             from emotion_analyzer import identify_player_blocking
             player_id, player_name, is_new = identify_player_blocking(session_db, nickname=nickname)
+        elif device_id:
+            # Primary identity model: a stable browser-side UUID. Nickname is
+            # treated as a display name only — the same device keeps its row
+            # even after the player renames themselves.
+            existing = session_db.find_player_by_device_id(device_id)
+            if existing is not None:
+                player_id = existing["id"]
+                player_name = existing["name"]
+                is_new = False
+                if nickname and nickname.strip() and nickname.strip() != player_name:
+                    session_db.update_player_nickname(player_id, nickname.strip())
+                    player_name = nickname.strip()
+                    print(f"[PDDA] Pseudonyme mis à jour : id={player_id} → {player_name}")
+                else:
+                    print(f"[PDDA] Joueur reconnu par device_id : {player_name} (id={player_id})")
+            else:
+                effective_name = (nickname or "").strip() or f"Player_{int(_time_mod.time())}"
+                player_id = session_db.save_player_with_device(effective_name, device_id)
+                player_name = effective_name
+                is_new = True
+                print(f"[PDDA] Nouveau device enregistré : {player_name} (id={player_id})")
         elif nickname:
-            # Camera off but a nickname was supplied: try to recognise the player
-            # by name first. If found, treat as a returning player (no calibration).
+            # No device_id (e.g. Editor build, plugin missing): fall back to the
+            # name-based lookup so behaviour stays consistent for older clients.
             existing = session_db.find_player_by_name(nickname)
             if existing is not None:
                 player_id = existing["id"]
@@ -282,15 +308,13 @@ def start_session(request: Request, is_restart: bool = False, nickname: str | No
                 is_new = False
                 print(f"[PDDA] Joueur reconnu par nickname : {player_name} (id={player_id})")
             else:
-                # First time we see this nickname — register it (empty embedding
-                # since the camera is off) and trigger calibration once.
                 player_id = session_db.save_player(nickname, [])
                 player_name = nickname
                 is_new = True
                 print(f"[PDDA] Nouveau nickname enregistré : {player_name} (id={player_id})")
         else:
-            # No camera, no nickname: treat as new player if the DB has no sessions yet.
-            # This ensures calibration triggers after a full database reset.
+            # No camera, no nickname, no device id: treat as new player if the
+            # DB has no sessions yet so calibration runs at least once.
             existing = session_db.get_last_sessions(1)
             if not existing:
                 is_new = True
