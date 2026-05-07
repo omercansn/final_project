@@ -2,21 +2,23 @@
 Server-side emotion analysis for browser-uploaded frames.
 
 The WebGL client posts a JPEG to /upload_frame every two seconds. This
-module decodes the frame, runs MediaPipe Face Mesh on it, and updates a
-shared `emotion_state` object using the same valence formula as
-`emotion_analyzer.py` (smile ratio + brow ratio + baseline calibration
-+ Gamer-Face dead zone). The DDA controller reads `get_valence()` once
-per decision window.
+module decodes the frame, runs MediaPipe FaceLandmarker (Tasks API) on
+it, and updates a shared `emotion_state` object using the same valence
+formula as `emotion_analyzer.py` (smile ratio + brow ratio + baseline
+calibration + Gamer-Face dead zone). The DDA controller reads
+`get_valence()` once per decision window.
 
 All heavy imports (cv2, mediapipe, numpy) are deferred to first-frame
-analysis. If those packages are missing, the analyser silently degrades
-to a stub — frames are still buffered for /webcam_frame, but the valence
-stays at 0.5 so the rest of the pipeline behaves as in PDDA_EMOTION=off.
+analysis. If those packages or the Face Landmarker .task model are
+missing, the analyser silently degrades to a stub — frames are still
+buffered for /webcam_frame, but the valence stays at 0.5 so the rest of
+the pipeline behaves as in PDDA_EMOTION=off.
 """
 
 import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 
@@ -41,11 +43,13 @@ class WebEmotionState:
     # neutral resting face rather than absolute geometry.
     _baseline_valence: float = field(default=-1.0, repr=False)
     _baseline_samples: list = field(default_factory=list, repr=False)
-    _BASELINE_COUNT: int = field(default=15, repr=False)  # ~30s @ 0.5 Hz
+    _BASELINE_COUNT: int = field(default=8, repr=False)  # ~16s @ 0.5 Hz
 
     # Dead zone: |delta| below this threshold collapses to neutral so the
     # silent-concentration "Gamer Face" doesn't get scored as stress.
-    _DEAD_ZONE_THRESHOLD: float = 0.12
+    # Tighter than emotion_analyzer.py (0.12) because the upload pipeline
+    # is sampled at 2s intervals and any usable signal is already smoothed.
+    _DEAD_ZONE_THRESHOLD: float = 0.06
 
     def update(self, valence: float, face_detected: bool) -> None:
         with self._lock:
@@ -85,20 +89,25 @@ _frame_lock = threading.Lock()
 
 
 # =====================================================================
-#  2. LAZY ANALYSIS PIPELINE
+#  2. LAZY ANALYSIS PIPELINE (MediaPipe Tasks API)
 # =====================================================================
 
-# These globals are populated on first successful frame analysis. Until
-# then they remain None and the module behaves as a pure frame buffer.
+# Path to the FaceLandmarker model bundle. Download once with:
+#   wget -O models/face_landmarker.task \
+#     https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+_MODEL_PATH = Path(__file__).resolve().parent / "models" / "face_landmarker.task"
+
 _cv2: Any = None
 _np: Any = None
-_face_mesh: Any = None
+_mp: Any = None
+_detector: Any = None
 _analysis_disabled: bool = False
 _init_lock = threading.Lock()
 
 
-# MediaPipe Face Mesh landmark indices — copied from emotion_analyzer.py
-# so that file stays untouched.
+# Face Mesh landmark indices used by the valence formula. The Tasks API
+# returns the same 478-point topology, so these indices match the values
+# in emotion_analyzer.py.
 _MOUTH_LEFT = 61
 _MOUTH_RIGHT = 291
 _UPPER_LIP = 13
@@ -110,37 +119,50 @@ _RIGHT_EYE_TOP = 386
 
 
 def _ensure_pipeline() -> bool:
-    """Lazily import cv2 / mediapipe / numpy and build the face-mesh detector.
+    """Lazily import cv2 / mediapipe / numpy and build the FaceLandmarker.
 
-    Returns True if the pipeline is ready, False if a dependency is missing
-    (in which case future frames are buffered without analysis).
+    Returns True if the pipeline is ready, False if a dependency or the
+    model file is missing (in which case future frames are buffered
+    without analysis).
     """
-    global _cv2, _np, _face_mesh, _analysis_disabled
+    global _cv2, _np, _mp, _detector, _analysis_disabled
 
     if _analysis_disabled:
         return False
-    if _face_mesh is not None:
+    if _detector is not None:
         return True
 
     with _init_lock:
-        if _face_mesh is not None:
+        if _detector is not None:
             return True
         if _analysis_disabled:
             return False
+
+        if not _MODEL_PATH.exists():
+            _analysis_disabled = True
+            print(f"[WebEmotion] Modèle introuvable : {_MODEL_PATH} — analyse désactivée.")
+            return False
+
         try:
             import cv2 as _cv2_mod
             import numpy as _np_mod
             import mediapipe as _mp_mod
+            from mediapipe.tasks.python import vision as _vision
+            from mediapipe.tasks.python.core.base_options import BaseOptions
 
             _cv2 = _cv2_mod
             _np = _np_mod
-            _face_mesh = _mp_mod.solutions.face_mesh.FaceMesh(
-                static_image_mode=True,  # uploaded frames are not a continuous stream
-                max_num_faces=1,
-                refine_landmarks=True,
-                min_detection_confidence=0.5,
+            _mp = _mp_mod
+
+            options = _vision.FaceLandmarkerOptions(
+                base_options=BaseOptions(model_asset_path=str(_MODEL_PATH)),
+                running_mode=_vision.RunningMode.IMAGE,
+                num_faces=1,
+                output_face_blendshapes=False,
+                output_facial_transformation_matrixes=False,
             )
-            print("[WebEmotion] Pipeline d'analyse prêt (cv2 + MediaPipe).")
+            _detector = _vision.FaceLandmarker.create_from_options(options)
+            print("[WebEmotion] Pipeline Tasks API prêt (FaceLandmarker).")
             return True
         except Exception as e:
             _analysis_disabled = True
@@ -149,7 +171,9 @@ def _ensure_pipeline() -> bool:
 
 
 def _compute_valence(landmarks, img_h: int, img_w: int) -> float:
-    """Smile ratio + brow ratio → valence in [0, 1]. Mirror of emotion_analyzer."""
+    """Smile ratio + brow ratio → valence in [0, 1]. Same formula as
+    emotion_analyzer.py — only the landmark accessor differs (Tasks API
+    returns NormalizedLandmark objects with x/y/z attributes)."""
     np = _np
 
     def _pt(idx: int):
@@ -186,7 +210,7 @@ def _compute_valence(landmarks, img_h: int, img_w: int) -> float:
 
 
 def start_emotion_analyzer() -> None:
-    """Mark the pipeline as armed. The actual cv2/mediapipe import is deferred
+    """Mark the pipeline as armed. The actual cv2/mediapipe init is deferred
     to the first uploaded frame so a missing dependency only logs a warning
     instead of crashing the whole API server at startup."""
     emotion_state.is_active = True
@@ -200,7 +224,6 @@ def feed_frame(jpeg_bytes: bytes) -> None:
         _latest_frame_jpeg = jpeg_bytes
 
     if not _ensure_pipeline():
-        # Stub mode — keep the frame buffer fresh but leave valence at 0.5.
         emotion_state.update(0.5, False)
         return
 
@@ -213,14 +236,16 @@ def feed_frame(jpeg_bytes: bytes) -> None:
 
         rgb = _cv2.cvtColor(bgr, _cv2.COLOR_BGR2RGB)
         h, w = rgb.shape[:2]
-        result = _face_mesh.process(rgb)
 
-        if not result.multi_face_landmarks:
+        # Tasks API expects an mp.Image wrapper around the numpy array.
+        mp_image = _mp.Image(image_format=_mp.ImageFormat.SRGB, data=rgb)
+        result = _detector.detect(mp_image)
+
+        if not result.face_landmarks:
             emotion_state.update(0.5, False)
             return
 
-        landmarks = result.multi_face_landmarks[0].landmark
-        v = _compute_valence(landmarks, h, w)
+        v = _compute_valence(result.face_landmarks[0], h, w)
         emotion_state.update(v, True)
     except Exception as e:
         # Never let a bad frame take the server down — log and continue.
