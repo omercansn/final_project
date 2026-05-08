@@ -15,7 +15,15 @@ public class HUDPddaPanel : MonoBehaviour
     private Color dangerColor;
     private Color warningColor;
 
-    public void Initialize(Transform parent, GameplayTelemetryCollector telemetry, SpawnSettingsApplier spawn, Color accent, Color danger, Color warning, Color panelBg)
+    public void Initialize(
+        Transform parent,
+        GameplayTelemetryCollector telemetry,
+        SpawnSettingsApplier spawn,
+        Color accent,
+        Color danger,
+        Color warning,
+        Color panelBg
+    )
     {
         telemetryCollector = telemetry;
         spawnSettings = spawn;
@@ -43,9 +51,21 @@ public class HUDPddaPanel : MonoBehaviour
         float yPos = -8f;
         float lineH = 18f;
 
-        Text header = CreateTextElement(container.transform, "Header",
-            LocalizationManager.Get("pdda.title"), 13, accentColor, TextAnchor.MiddleCenter);
-        LocalizationManager.OnLanguageChanged += () => { if (header != null) header.text = LocalizationManager.Get("pdda.title"); };
+        Text header = CreateTextElement(
+            container.transform,
+            "Header",
+            LocalizationManager.Get("pdda.title"),
+            13,
+            accentColor,
+            TextAnchor.MiddleCenter
+        );
+        LocalizationManager.OnLanguageChanged += () =>
+        {
+            if (header != null)
+            {
+                header.text = LocalizationManager.Get("pdda.title");
+            }
+        };
         SetAnchored(header, 0, yPos, panelWidth, lineH + 2);
         yPos -= lineH + 4;
 
@@ -64,11 +84,25 @@ public class HUDPddaPanel : MonoBehaviour
         // Body content is six lines: stats (×2), separator, then 3 meta lines.
         // Sized to 6 × lineH so nothing overflows on the bottom edge.
         const int bodyLines = 6;
-        pddaBodyText = CreateTextElement(container.transform, "Body", "...", 11, new Color(0.8f, 0.85f, 0.9f, 1f), TextAnchor.UpperLeft);
+        pddaBodyText = CreateTextElement(
+            container.transform,
+            "Body",
+            "...",
+            11,
+            new Color(0.8f, 0.85f, 0.9f, 1f),
+            TextAnchor.UpperLeft
+        );
         SetAnchored(pddaBodyText, 12, yPos, panelWidth - 24, lineH * bodyLines);
         yPos -= lineH * bodyLines + 4;
 
-        stressLabelText = CreateTextElement(container.transform, "StressLabel", "STRESS: 0.000 [---]", 12, accentColor, TextAnchor.MiddleLeft);
+        stressLabelText = CreateTextElement(
+            container.transform,
+            "StressLabel",
+            "STRESS: 0.000 [---]",
+            12,
+            accentColor,
+            TextAnchor.MiddleLeft
+        );
         SetAnchored(stressLabelText, 12, yPos, panelWidth - 24, lineH);
         yPos -= lineH + 4;
 
@@ -121,17 +155,25 @@ public class HUDPddaPanel : MonoBehaviour
         {
             bool isCalib = meta.controller == "calibration";
             string modeLabel = isCalib ? LocalizationManager.Get("pdda.calib") : meta.controller;
-            metaInfo = $"{LocalizationManager.Get("pdda.qstate")}: {meta.state_idx} | {LocalizationManager.Get("pdda.diffidx")}: {meta.diff_idx}\n" +
-                       $"{LocalizationManager.Get("pdda.reward")}: {meta.reward:F2} | {LocalizationManager.Get("pdda.action")}: {meta.action}\n" +
-                       $"{LocalizationManager.Get("pdda.bsigma")}: {meta.sigma:F3} | {LocalizationManager.Get("pdda.mode")}: {modeLabel}";
+            metaInfo = string.Join(
+                "\n",
+                $"{LocalizationManager.Get("pdda.qstate")}: {meta.state_idx} | "
+                + $"{LocalizationManager.Get("pdda.diffidx")}: {meta.diff_idx}",
+                $"{LocalizationManager.Get("pdda.reward")}: {meta.reward:F2} | "
+                + $"{LocalizationManager.Get("pdda.action")}: {meta.action}",
+                $"{LocalizationManager.Get("pdda.bsigma")}: {meta.sigma:F3} | "
+                + $"{LocalizationManager.Get("pdda.mode")}: {modeLabel}"
+            );
         }
 
         // Stress instantané basé sur la fenêtre glissante
         // HUD ağırlıklarını güncelleyerek Backend ile senkronize ediyoruz
         // (Hasara ağırlık veriyoruz: %50 Dmg, %28.5 TTK, %21.5 Acc)
-        float sigma = meta != null ? meta.sigma : 0.50f * Mathf.Min(1f, dmg / 50f)
-                    + 0.285f * Mathf.Min(1f, ttk / 8f)
-                    + 0.215f * Mathf.Max(0f, 1f - acc);
+                float sigma = meta != null
+                        ? meta.sigma
+                        : 0.50f * Mathf.Min(1f, dmg / 50f)
+                            + 0.285f * Mathf.Min(1f, ttk / 8f)
+                            + 0.215f * Mathf.Max(0f, 1f - acc);
 
         string zoneKey;
         Color zoneColor;
@@ -141,13 +183,22 @@ public class HUDPddaPanel : MonoBehaviour
         else                    { zoneKey = "stress.zone.low";      zoneColor = warningColor; }
         string zone = LocalizationManager.Get(zoneKey);
 
-        pddaBodyText.text = $"{LocalizationManager.Get("pdda.acc")}: {acc:F2} | {LocalizationManager.Get("pdda.dmg")}: {dmg:F0} | {LocalizationManager.Get("pdda.ttk")}: {ttk:F1}s\n" +
-                            $"{LocalizationManager.Get("pdda.spawn")}: {spawnInt:F1}s | {LocalizationManager.Get("pdda.enemies")}: {enemies} | {LocalizationManager.Get("pdda.fronts")}: {fronts}\n" +
-                            $"---\n{metaInfo}";
+        pddaBodyText.text = string.Join(
+            "\n",
+            $"{LocalizationManager.Get("pdda.acc")}: {acc:F2} | "
+            + $"{LocalizationManager.Get("pdda.dmg")}: {dmg:F0} | "
+            + $"{LocalizationManager.Get("pdda.ttk")}: {ttk:F1}s",
+            $"{LocalizationManager.Get("pdda.spawn")}: {spawnInt:F1}s | "
+            + $"{LocalizationManager.Get("pdda.enemies")}: {enemies} | "
+            + $"{LocalizationManager.Get("pdda.fronts")}: {fronts}",
+            "---",
+            metaInfo
+        );
 
         if (stressLabelText != null)
         {
-            stressLabelText.text = $"{LocalizationManager.Get("pdda.stress.prefix")}: {sigma:F3}  [{zone}]";
+            stressLabelText.text =
+                $"{LocalizationManager.Get("pdda.stress.prefix")}: {sigma:F3}  [{zone}]";
             stressLabelText.color = zoneColor;
         }
 
@@ -158,7 +209,14 @@ public class HUDPddaPanel : MonoBehaviour
         }
     }
 
-    private Text CreateTextElement(Transform parent, string name, string content, int fontSize, Color color, TextAnchor alignment)
+    private Text CreateTextElement(
+        Transform parent,
+        string name,
+        string content,
+        int fontSize,
+        Color color,
+        TextAnchor alignment
+    )
     {
         GameObject obj = new GameObject(name, typeof(RectTransform));
         obj.transform.SetParent(parent, false);

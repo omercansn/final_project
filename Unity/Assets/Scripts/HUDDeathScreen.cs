@@ -27,14 +27,27 @@ public class HUDDeathScreen : MonoBehaviour
         Image bg = deathPanel.AddComponent<Image>();
         bg.color = new Color(0.02f, 0f, 0.05f, 0.85f);
 
-        Text deathTitleText = CreateTextElement(deathPanel.transform, "DeathTitle",
-            LocalizationManager.Get("death.title"), 36, dangerColor, TextAnchor.MiddleCenter);
+        Text deathTitleText = CreateTextElement(
+            deathPanel.transform,
+            "DeathTitle",
+            LocalizationManager.Get("death.title"),
+            36,
+            dangerColor,
+            TextAnchor.MiddleCenter
+        );
         RectTransform ttRt = deathTitleText.GetComponent<RectTransform>();
         ttRt.anchorMin = new Vector2(0.1f, 0.55f);
         ttRt.anchorMax = new Vector2(0.9f, 0.7f);
         ttRt.offsetMin = ttRt.offsetMax = Vector2.zero;
 
-        deathStatsText = CreateTextElement(deathPanel.transform, "DeathStats", "", 18, new Color(0.85f, 0.9f, 0.95f, 1f), TextAnchor.MiddleCenter);
+        deathStatsText = CreateTextElement(
+            deathPanel.transform,
+            "DeathStats",
+            "",
+            18,
+            new Color(0.85f, 0.9f, 0.95f, 1f),
+            TextAnchor.MiddleCenter
+        );
         deathStatsText.supportRichText = true;
         RectTransform dsRt = deathStatsText.GetComponent<RectTransform>();
         // Wider band so the multi-line stats block fits side-by-side aligned text.
@@ -47,10 +60,20 @@ public class HUDDeathScreen : MonoBehaviour
             new Color(accentColor.r, accentColor.g, accentColor.b, 0.7f), TextAnchor.MiddleCenter);
 
         // Rebuild localized labels when the language changes.
-        LocalizationManager.OnLanguageChanged += () => {
-            if (deathTitleText != null) deathTitleText.text = LocalizationManager.Get("death.title");
-            if (deathRestartText != null) deathRestartText.text = LocalizationManager.Get("death.restart");
-            if (deathPanel != null && deathPanel.activeSelf) deathStatsText.text = BuildStatsText();
+        LocalizationManager.OnLanguageChanged += () =>
+        {
+            if (deathTitleText != null)
+            {
+                deathTitleText.text = LocalizationManager.Get("death.title");
+            }
+            if (deathRestartText != null)
+            {
+                deathRestartText.text = LocalizationManager.Get("death.restart");
+            }
+            if (deathPanel != null && deathPanel.activeSelf)
+            {
+                deathStatsText.text = BuildStatsText();
+            }
         };
         RectTransform drRt = deathRestartText.GetComponent<RectTransform>();
         drRt.anchorMin = new Vector2(0.2f, 0.22f);
@@ -112,11 +135,25 @@ public class HUDDeathScreen : MonoBehaviour
         {
             string zoneKey;
             Color zoneColor;
-            if (meta.sigma < 0.35f)      { zoneKey = "stress.zone.low";  zoneColor = new Color(0.5f, 1f, 0.6f); }
-            else if (meta.sigma > 0.65f) { zoneKey = "stress.zone.high"; zoneColor = new Color(1f, 0.5f, 0.5f); }
-            else                         { zoneKey = "stress.zone.flow"; zoneColor = new Color(1f, 0.85f, 0.4f); }
+            if (meta.sigma < 0.35f)
+            {
+                zoneKey = "stress.zone.low";
+                zoneColor = new Color(0.5f, 1f, 0.6f);
+            }
+            else if (meta.sigma > 0.65f)
+            {
+                zoneKey = "stress.zone.high";
+                zoneColor = new Color(1f, 0.5f, 0.5f);
+            }
+            else
+            {
+                zoneKey = "stress.zone.flow";
+                zoneColor = new Color(1f, 0.85f, 0.4f);
+            }
             string hex = ColorUtility.ToHtmlStringRGB(zoneColor);
-            sigmaLine = $"{lblStress,-18}: {meta.sigma:F2}   <color=#{hex}>[{LocalizationManager.Get(zoneKey)}]</color>";
+            sigmaLine =
+                $"{lblStress,-18}: {meta.sigma:F2}   "
+                + $"<color=#{hex}>[{LocalizationManager.Get(zoneKey)}]</color>";
         }
         else
         {
@@ -131,16 +168,25 @@ public class HUDDeathScreen : MonoBehaviour
         string lblPrec  = LocalizationManager.Get("death.precision");
         string lblDmg   = LocalizationManager.Get("death.damage");
         string lblTtk   = LocalizationManager.Get("death.ttk");
-        return
-            $"{lblSurv,-18}: {min:00}:{sec:00}\n" +
-            $"{lblKills,-18}: {kills}\n" +
-            $"{lblShots,-18}: {hits} / {shots}    ({lblPrec} {acc * 100f:F1}%)\n" +
-            $"{lblDmg,-18}: {dmg:F0} HP\n" +
-            $"{lblTtk,-18}: {ttk:F2} s\n" +
-            $"{sigmaLine}";
+        return string.Join(
+            "\n",
+            $"{lblSurv,-18}: {min:00}:{sec:00}",
+            $"{lblKills,-18}: {kills}",
+            $"{lblShots,-18}: {hits} / {shots}    ({lblPrec} {acc * 100f:F1}%)",
+            $"{lblDmg,-18}: {dmg:F0} HP",
+            $"{lblTtk,-18}: {ttk:F2} s",
+            sigmaLine
+        );
     }
 
-    private Text CreateTextElement(Transform parent, string name, string content, int fontSize, Color color, TextAnchor alignment)
+    private Text CreateTextElement(
+        Transform parent,
+        string name,
+        string content,
+        int fontSize,
+        Color color,
+        TextAnchor alignment
+    )
     {
         GameObject obj = new GameObject(name, typeof(RectTransform));
         obj.transform.SetParent(parent, false);

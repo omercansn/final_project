@@ -171,7 +171,10 @@ public class InGameMenuManager : MonoBehaviour
 
     private IEnumerator SendEndSession()
     {
-        using UnityWebRequest req = new UnityWebRequest(PddaApiClient.ServerBaseUrl + "/end_session", "POST");
+        using UnityWebRequest req = new UnityWebRequest(
+            PddaApiClient.ServerBaseUrl + "/end_session",
+            "POST"
+        );
         req.uploadHandler = new UploadHandlerRaw(new byte[0]);
         req.downloadHandler = new DownloadHandlerBuffer();
         req.SetRequestHeader("Content-Type", "application/json");
@@ -261,7 +264,8 @@ public class InGameMenuManager : MonoBehaviour
         Canvas canvas = canvasObj.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 100;
-        canvasObj.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         canvasObj.AddComponent<GraphicRaycaster>();
 
         // 2. Create Pause Panel
@@ -289,27 +293,75 @@ public class InGameMenuManager : MonoBehaviour
         titleRt.sizeDelta = new Vector2(300, 50);
 
         // 4. Create Resume Button (compact)
-        GameObject resumeBtnObj = CreateButton("ResumeButton", LocalizationManager.Get("pause.resume"),
-            pausePanel.transform, new Vector2(0, 105), new Vector2(220, 38));
+        GameObject resumeBtnObj = CreateButton(
+            "ResumeButton",
+            LocalizationManager.Get("pause.resume"),
+            pausePanel.transform,
+            new Vector2(0, 105),
+            new Vector2(220, 38)
+        );
         resumeBtnObj.GetComponent<Button>().onClick.AddListener(TogglePause);
 
         // 5. Create volume sliders (Master / Music / SFX) — espacement serré
-        CreateVolumeSlider(LocalizationManager.Get("pause.master"), new Vector2(0, 45), AudioManager.Instance != null ? AudioManager.Instance.MasterVolume : 1f,
-            v => { if (AudioManager.Instance != null) AudioManager.Instance.SetMasterVolume(v); });
-        CreateVolumeSlider(LocalizationManager.Get("pause.music"),  new Vector2(0, 5),  AudioManager.Instance != null ? AudioManager.Instance.MusicVolume  : 0.6f,
-            v => { if (AudioManager.Instance != null) AudioManager.Instance.SetMusicVolume(v); });
-        CreateVolumeSlider(LocalizationManager.Get("pause.sfx"),    new Vector2(0, -35), AudioManager.Instance != null ? AudioManager.Instance.SfxVolume    : 0.9f,
-            v => { if (AudioManager.Instance != null) AudioManager.Instance.SetSfxVolume(v); });
+        CreateVolumeSlider(
+            LocalizationManager.Get("pause.master"),
+            new Vector2(0, 45),
+            AudioManager.Instance != null ? AudioManager.Instance.MasterVolume : 1f,
+            v =>
+            {
+                if (AudioManager.Instance != null)
+                {
+                    AudioManager.Instance.SetMasterVolume(v);
+                }
+            }
+        );
+        CreateVolumeSlider(
+            LocalizationManager.Get("pause.music"),
+            new Vector2(0, 5),
+            AudioManager.Instance != null ? AudioManager.Instance.MusicVolume : 0.6f,
+            v =>
+            {
+                if (AudioManager.Instance != null)
+                {
+                    AudioManager.Instance.SetMusicVolume(v);
+                }
+            }
+        );
+        CreateVolumeSlider(
+            LocalizationManager.Get("pause.sfx"),
+            new Vector2(0, -35),
+            AudioManager.Instance != null ? AudioManager.Instance.SfxVolume : 0.9f,
+            v =>
+            {
+                if (AudioManager.Instance != null)
+                {
+                    AudioManager.Instance.SetSfxVolume(v);
+                }
+            }
+        );
 
         // 6. Create Quit Button (compact)
-        GameObject quitBtnObj = CreateButton("QuitButton", LocalizationManager.Get("pause.quit"),
-            pausePanel.transform, new Vector2(0, -100), new Vector2(220, 38));
+        GameObject quitBtnObj = CreateButton(
+            "QuitButton",
+            LocalizationManager.Get("pause.quit"),
+            pausePanel.transform,
+            new Vector2(0, -100),
+            new Vector2(220, 38)
+        );
         quitBtnObj.GetComponent<Button>().onClick.AddListener(() => {
             // Keep the game frozen (timeScale=0) while TLX is shown so the
             // player isn't pressured by enemies still moving in the background.
             // Time will be restored right before loading MainMenu.
-            if (_pollCoroutine != null) { StopCoroutine(_pollCoroutine); _pollCoroutine = null; }
-            if (webcamTex != null) { Destroy(webcamTex); webcamTex = null; }
+            if (_pollCoroutine != null)
+            {
+                StopCoroutine(_pollCoroutine);
+                _pollCoroutine = null;
+            }
+            if (webcamTex != null)
+            {
+                Destroy(webcamTex);
+                webcamTex = null;
+            }
             pausePanel.SetActive(false);
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -383,7 +435,12 @@ public class InGameMenuManager : MonoBehaviour
         pausePanel.SetActive(false);
     }
 
-    private void CreateVolumeSlider(string label, Vector2 anchoredPos, float initialValue, System.Action<float> onChanged)
+    private void CreateVolumeSlider(
+        string label,
+        Vector2 anchoredPos,
+        float initialValue,
+        System.Action<float> onChanged
+    )
     {
         // Conteneur
         GameObject row = new GameObject(label.Replace(' ', '_'));
@@ -465,7 +522,13 @@ public class InGameMenuManager : MonoBehaviour
         slider.onValueChanged.AddListener(v => onChanged?.Invoke(v));
     }
 
-    private GameObject CreateButton(string name, string text, Transform parent, Vector2 position, Vector2? size = null)
+    private GameObject CreateButton(
+        string name,
+        string text,
+        Transform parent,
+        Vector2 position,
+        Vector2? size = null
+    )
     {
         GameObject btnObj = new GameObject(name);
         btnObj.transform.SetParent(parent, false);

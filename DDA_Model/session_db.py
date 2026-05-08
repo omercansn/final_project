@@ -309,20 +309,27 @@ class SessionDB:
         """
         if player_id is not None:
             cursor = self.conn.execute(
-                "SELECT AVG(avg_stress) FROM (SELECT avg_stress FROM sessions WHERE player_id = ? AND avg_stress > 0 ORDER BY id DESC LIMIT ?)",
+                "SELECT AVG(avg_stress) FROM ("
+                "SELECT avg_stress FROM sessions "
+                "WHERE player_id = ? AND avg_stress > 0 "
+                "ORDER BY id DESC LIMIT ?)",
                 (player_id, n),
             )
             result = cursor.fetchone()[0]
             # Fallback : si c'est un nouveau joueur mais qu'il y a des sessions globales sans ID
             if result is None:
                 cursor = self.conn.execute(
-                    "SELECT AVG(avg_stress) FROM (SELECT avg_stress FROM sessions WHERE avg_stress > 0 ORDER BY id DESC LIMIT ?)",
+                    "SELECT AVG(avg_stress) FROM ("
+                    "SELECT avg_stress FROM sessions "
+                    "WHERE avg_stress > 0 ORDER BY id DESC LIMIT ?)",
                     (n,),
                 )
                 result = cursor.fetchone()[0]
         else:
             cursor = self.conn.execute(
-                "SELECT AVG(avg_stress) FROM (SELECT avg_stress FROM sessions WHERE avg_stress > 0 ORDER BY id DESC LIMIT ?)",
+                "SELECT AVG(avg_stress) FROM ("
+                "SELECT avg_stress FROM sessions "
+                "WHERE avg_stress > 0 ORDER BY id DESC LIMIT ?)",
                 (n,),
             )
             result = cursor.fetchone()[0]

@@ -15,7 +15,13 @@ public class HUDHealthBar : MonoBehaviour
     private Color warningColor;
     private Color dangerColor;
 
-    public void Initialize(Transform parent, PlayerHealth healthRef, Color accent, Color warning, Color danger)
+    public void Initialize(
+        Transform parent,
+        PlayerHealth healthRef,
+        Color accent,
+        Color warning,
+        Color danger
+    )
     {
         playerHealth = healthRef;
         accentColor = accent;
@@ -33,7 +39,14 @@ public class HUDHealthBar : MonoBehaviour
         crt.anchoredPosition = new Vector2(margin, margin);
         crt.sizeDelta = new Vector2(barWidth + 20, barHeight + 40);
 
-        healthText = CreateTextElement(container.transform, "HealthLabel", "100 / 100", 13, accentColor, TextAnchor.MiddleLeft);
+        healthText = CreateTextElement(
+            container.transform,
+            "HealthLabel",
+            "100 / 100",
+            13,
+            accentColor,
+            TextAnchor.MiddleLeft
+        );
         RectTransform htRt = healthText.GetComponent<RectTransform>();
         htRt.anchorMin = htRt.anchorMax = new Vector2(0, 1);
         htRt.pivot = new Vector2(0, 1);
@@ -64,7 +77,12 @@ public class HUDHealthBar : MonoBehaviour
         Image borderImg = border.AddComponent<Image>();
         borderImg.color = Color.clear;
         Outline outline = border.AddComponent<Outline>();
-        outline.effectColor = new Color(accentColor.r, accentColor.g, accentColor.b, 0.3f);
+        outline.effectColor = new Color(
+            accentColor.r,
+            accentColor.g,
+            accentColor.b,
+            0.3f
+        );
         outline.effectDistance = new Vector2(1, 1);
         RectTransform brt = border.GetComponent<RectTransform>();
         brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 0);
@@ -105,7 +123,14 @@ public class HUDHealthBar : MonoBehaviour
             healthBarFill.color = dangerColor;
     }
 
-    private Text CreateTextElement(Transform parent, string name, string content, int fontSize, Color color, TextAnchor alignment)
+    private Text CreateTextElement(
+        Transform parent,
+        string name,
+        string content,
+        int fontSize,
+        Color color,
+        TextAnchor alignment
+    )
     {
         GameObject obj = new GameObject(name, typeof(RectTransform));
         obj.transform.SetParent(parent, false);

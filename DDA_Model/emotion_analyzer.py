@@ -63,7 +63,12 @@ class EmotionState:
     # Évite que la concentration silencieuse soit interprétée comme du stress.
     _DEAD_ZONE_THRESHOLD: float = 0.12
 
-    def update(self, valence: float, face_detected: bool, signature: list[float] | None = None) -> None:
+    def update(
+        self,
+        valence: float,
+        face_detected: bool,
+        signature: list[float] | None = None,
+    ) -> None:
         """Mettre à jour l'état de manière thread-safe.
 
         Pendant les premières _BASELINE_COUNT frames, la valence brute
@@ -83,8 +88,12 @@ class EmotionState:
                 if face_detected:
                     self._baseline_samples.append(valence)
                     if len(self._baseline_samples) == self._BASELINE_COUNT:
-                        self._baseline_valence = sum(self._baseline_samples) / len(self._baseline_samples)
-                        print(f"[EmotionAnalyzer] Baseline calibré : {self._baseline_valence:.4f}")
+                        baseline = sum(self._baseline_samples) / len(self._baseline_samples)
+                        self._baseline_valence = baseline
+                        print(
+                            f"[EmotionAnalyzer] Baseline calibre : "
+                            f"{self._baseline_valence:.4f}"
+                        )
                 self.valence = 0.5  # Neutre pendant la calibration
             else:
                 delta = valence - self._baseline_valence
@@ -103,6 +112,7 @@ class EmotionState:
                 self.latest_signature = signature.copy()
 
     def get_latest_signature(self) -> list[float] | None:
+        """Retourner la derniere signature faciale, si disponible."""
         with self._lock:
             return self.latest_signature.copy() if self.latest_signature is not None else None
 
@@ -135,7 +145,9 @@ _frame_lock = __import__("threading").Lock()
 # =====================================================================
 
 # Indices des landmarks faciaux clés (MediaPipe Face Mesh 468 points)
-# Référence : https://github.com/google/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model_uv_visualization.png
+# Reference :
+# https://github.com/google/mediapipe/blob/master/mediapipe/modules/
+# face_geometry/data/canonical_face_model_uv_visualization.png
 
 # Coins de la bouche
 _MOUTH_LEFT = 61
@@ -215,12 +227,10 @@ def _compute_valence(landmarks: list, img_h: int, img_w: int) -> float:
     return float(np.clip(valence, 0.0, 1.0))
 
 def _extract_face_signature(landmarks) -> list[float]:
-    """
-    Extrait une signature faciale légère basée sur les proportions géométriques.
-    Évite l'utilisation de modèles lourds comme DeepFace/TensorFlow.
-    """
+    """Extraire une signature faciale legere basee sur les proportions."""
     import math
     def get_dist(p1, p2):
+        """Calculer la distance euclidienne 3D entre deux landmarks."""
         return math.sqrt((p1.x - p2.x)**2 + (p1.y - p2.y)**2 + (p1.z - p2.z)**2)
 
     left_eye = landmarks[33]
@@ -286,7 +296,10 @@ def _camera_loop(
         return
 
     emotion_state.is_active = True
-    print(f"[EmotionAnalyzer] Caméra ouverte (index={camera_index}, cible={target_fps} FPS)")
+    print(
+        f"[EmotionAnalyzer] Camera ouverte (index={camera_index}, "
+        f"cible={target_fps} FPS)"
+    )
 
     try:
         while emotion_state.is_active:
@@ -363,7 +376,12 @@ def stop_emotion_analyzer() -> None:
     emotion_state.is_active = False
 
 
-def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int = 0, nickname: str | None = None) -> tuple[int | None, str, bool]:
+def identify_player_blocking(
+    session_db,
+    timeout: float = 3.0,
+    camera_index: int = 0,
+    nickname: str | None = None,
+) -> tuple[int | None, str, bool]:
     """
     Tente d'identifier le joueur courant via la webcam (bloquant jusqu'à `timeout` secondes).
     Utilise DeepFace pour extraire un embedding facial et le compare avec
@@ -419,7 +437,10 @@ def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int
             for i in range(n_dim):
                 col = sorted(s[i] for s in samples)
                 avg_signature.append(col[len(col) // 2])
-            print(f"[EmotionAnalyzer] Signature stabilisee ({len(samples)} frames, mediane).")
+            print(
+                f"[EmotionAnalyzer] Signature stabilisee ({len(samples)} frames, "
+                "mediane)."
+            )
 
             # 1. Compute distances to every known player, sorted ascending
             players = session_db.get_all_players()
@@ -457,7 +478,10 @@ def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int
                             )
 
             if best_match_id is not None:
-                print(f"[EmotionAnalyzer] Correspondance trouvee : {best_match_name} (dist={min_dist:.4f})")
+                print(
+                    f"[EmotionAnalyzer] Correspondance trouvee : {best_match_name} "
+                    f"(dist={min_dist:.4f})"
+                )
                 # Running-average update: blend new signature into stored embedding
                 # (90% old, 10% new). Slow drift handles lighting / camera-angle
                 # changes between sessions without overfitting to one bad frame.
@@ -472,7 +496,10 @@ def identify_player_blocking(session_db, timeout: float = 3.0, camera_index: int
                 # 3. Register a new player with the median-stabilised signature
                 new_name = nickname if nickname else f"Player_{len(players) + 1}"
                 new_id = session_db.save_player(new_name, avg_signature)
-                print(f"[EmotionAnalyzer] Nouveau joueur enregistre : {new_name} (dist_min={min_dist:.4f})")
+                print(
+                    f"[EmotionAnalyzer] Nouveau joueur enregistre : {new_name} "
+                    f"(dist_min={min_dist:.4f})"
+                )
                 return new_id, new_name, True
                 
     except Exception as e:

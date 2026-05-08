@@ -28,6 +28,7 @@ NEW_NAME = "omercansn"
 
 
 def main(apply: bool) -> None:
+    """Executer la migration de consolidation des joueurs."""
     if not DB_PATH.exists():
         print(f"DB introuvable : {DB_PATH}")
         return
@@ -36,8 +37,14 @@ def main(apply: bool) -> None:
     db.row_factory = sqlite3.Row
 
     # Sanity checks
-    canonical = db.execute("SELECT id, name FROM players WHERE id = ?", (CANONICAL_ID,)).fetchone()
-    duplicate = db.execute("SELECT id, name FROM players WHERE id = ?", (DUPLICATE_ID,)).fetchone()
+    canonical = db.execute(
+        "SELECT id, name FROM players WHERE id = ?",
+        (CANONICAL_ID,),
+    ).fetchone()
+    duplicate = db.execute(
+        "SELECT id, name FROM players WHERE id = ?",
+        (DUPLICATE_ID,),
+    ).fetchone()
     if canonical is None:
         print(f"Profil canonique id={CANONICAL_ID} introuvable. Abandon.")
         return
@@ -45,9 +52,17 @@ def main(apply: bool) -> None:
         print(f"Profil doublon id={DUPLICATE_ID} introuvable. Abandon.")
         return
 
-    n_dup_sessions   = db.execute("SELECT COUNT(*) FROM sessions WHERE player_id = ?", (DUPLICATE_ID,)).fetchone()[0]
-    n_orphan         = db.execute("SELECT COUNT(*) FROM sessions WHERE player_id IS NULL").fetchone()[0]
-    n_canonical_pre  = db.execute("SELECT COUNT(*) FROM sessions WHERE player_id = ?", (CANONICAL_ID,)).fetchone()[0]
+    n_dup_sessions = db.execute(
+        "SELECT COUNT(*) FROM sessions WHERE player_id = ?",
+        (DUPLICATE_ID,),
+    ).fetchone()[0]
+    n_orphan = db.execute(
+        "SELECT COUNT(*) FROM sessions WHERE player_id IS NULL"
+    ).fetchone()[0]
+    n_canonical_pre = db.execute(
+        "SELECT COUNT(*) FROM sessions WHERE player_id = ?",
+        (CANONICAL_ID,),
+    ).fetchone()[0]
 
     print("=== PLAN DE MIGRATION ===")
     print(f"  Canonique  : id={CANONICAL_ID}  '{canonical['name']}'  -> renomme '{NEW_NAME}'")
@@ -55,7 +70,10 @@ def main(apply: bool) -> None:
     print(f"  Doublon    : id={DUPLICATE_ID}  '{duplicate['name']}'  -> supprime")
     print(f"               sessions a transferer : {n_dup_sessions}")
     print(f"  Orphelins  : {n_orphan} sessions player_id IS NULL  -> attribuees au canonique")
-    print(f"  TOTAL final pour id={CANONICAL_ID} : {n_canonical_pre + n_dup_sessions + n_orphan} sessions")
+    print(
+        f"  TOTAL final pour id={CANONICAL_ID} : "
+        f"{n_canonical_pre + n_dup_sessions + n_orphan} sessions"
+    )
     print()
 
     if not apply:
@@ -67,7 +85,10 @@ def main(apply: bool) -> None:
     try:
         with db:  # transaction
             db.execute("UPDATE players SET name = ? WHERE id = ?", (NEW_NAME, CANONICAL_ID))
-            db.execute("UPDATE sessions SET player_id = ? WHERE player_id = ?", (CANONICAL_ID, DUPLICATE_ID))
+            db.execute(
+                "UPDATE sessions SET player_id = ? WHERE player_id = ?",
+                (CANONICAL_ID, DUPLICATE_ID),
+            )
             db.execute("UPDATE sessions SET player_id = ? WHERE player_id IS NULL", (CANONICAL_ID,))
             db.execute("DELETE FROM players WHERE id = ?", (DUPLICATE_ID,))
         print("OK. Verification post-migration :")
@@ -79,8 +100,13 @@ def main(apply: bool) -> None:
             """
         ).fetchall()
         for r in rows:
-            print(f"  id={r['id']}  name='{r['name']}'  device_id={r['device_id']}  sessions={r['n_sess']}")
-        n_orphan_after = db.execute("SELECT COUNT(*) FROM sessions WHERE player_id IS NULL").fetchone()[0]
+            print(
+                f"  id={r['id']}  name='{r['name']}'  "
+                f"device_id={r['device_id']}  sessions={r['n_sess']}"
+            )
+        n_orphan_after = db.execute(
+            "SELECT COUNT(*) FROM sessions WHERE player_id IS NULL"
+        ).fetchone()[0]
         print(f"  orphelins restants : {n_orphan_after}")
     except Exception as e:
         print(f"Erreur durant la migration : {e}")

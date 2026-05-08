@@ -19,12 +19,14 @@ EMBED_DIST_THRESHOLD = 0.12  # legerement plus permissif que la reco (0.09)
 
 
 def emb_distance(a: list[float], b: list[float]) -> float:
+    """Calculer la distance euclidienne entre deux embeddings."""
     if not a or not b or len(a) != len(b):
         return float("inf")
     return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
 
 
 def main() -> None:
+    """Afficher un diagnostic des profils et sessions dupliquees."""
     if not DB_PATH.exists():
         print(f"DB introuvable : {DB_PATH}")
         return
@@ -53,15 +55,24 @@ def main() -> None:
             emb = json.loads(r["embedding"]) if r["embedding"] else []
         except Exception:
             emb = []
-        players.append({
-            "id": r["id"], "name": r["name"], "device_id": r["device_id"],
-            "embedding": emb, "n_sessions": r["n_sessions"],
-        })
+        players.append(
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "device_id": r["device_id"],
+                "embedding": emb,
+                "n_sessions": r["n_sessions"],
+            }
+        )
 
     print("=== PLAYERS ===")
     for p in players:
         dev = (p["device_id"] or "")[:14]
-        print(f"  id={p['id']:>3}  sess={p['n_sessions']:>3}  emb_len={len(p['embedding']):>4}  dev={dev:<14}  name={p['name']}")
+        print(
+            f"  id={p['id']:>3}  sess={p['n_sessions']:>3}  "
+            f"emb_len={len(p['embedding']):>4}  dev={dev:<14}  "
+            f"name={p['name']}"
+        )
     print()
 
     # Doublons par nom
@@ -98,7 +109,9 @@ def main() -> None:
     print()
 
     # Sessions orphelines
-    n_orphan = db.execute("SELECT COUNT(*) FROM sessions WHERE player_id IS NULL").fetchone()[0]
+    n_orphan = db.execute(
+        "SELECT COUNT(*) FROM sessions WHERE player_id IS NULL"
+    ).fetchone()[0]
     print("=== SESSIONS ORPHELINES (player_id IS NULL) ===")
     print(f"  count : {n_orphan}")
 

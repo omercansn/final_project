@@ -12,6 +12,7 @@ DB_PATH = Path(__file__).resolve().parent / "data" / "pdda_sessions.db"
 
 
 def fmt_row(r: sqlite3.Row, n_dw: int) -> str:
+    """Formatter une ligne de session pour l'affichage console."""
     started = (r["started_at"] or "").replace(" UTC+03", "")
     ended = (r["ended_at"] or "").replace(" UTC+03", "") if r["ended_at"] else "-"
     cam = "CAM" if r["camera_on"] else "   "
@@ -19,11 +20,13 @@ def fmt_row(r: sqlite3.Row, n_dw: int) -> str:
         f"  sid={r['id']:>4}  {started:<19}  {cam}  "
         f"kills={r['kills']:>3}  acc={r['accuracy']:>4.2f}  "
         f"dmg={r['total_dmg']:>5.0f}  surv={r['survival_s']:>5.0f}s  "
-        f"sigma={r['avg_stress']:>4.2f}  windows={r['windows']:>3}  dw={n_dw:>3}"
+        f"sigma={r['avg_stress']:>4.2f}  windows={r['windows']:>3}  "
+        f"dw={n_dw:>3}"
     )
 
 
 def main() -> None:
+    """Afficher les sessions par joueur et les sessions orphelines."""
     if not DB_PATH.exists():
         print(f"DB introuvable : {DB_PATH}")
         return
@@ -38,7 +41,10 @@ def main() -> None:
             "SELECT * FROM sessions WHERE player_id = ? ORDER BY id",
             (p["id"],),
         ))
-        print(f"\n=== PLAYER id={p['id']} name={p['name']} ({len(sessions)} sessions) ===")
+        print(
+            f"\n=== PLAYER id={p['id']} name={p['name']} "
+            f"({len(sessions)} sessions) ==="
+        )
         for s in sessions:
             n_dw = db.execute(
                 "SELECT COUNT(*) FROM decision_windows WHERE session_id = ?",

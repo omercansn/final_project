@@ -113,7 +113,10 @@ public class PddaServerLauncher : MonoBehaviour
         }
         else
         {
-            SetError($"Dossier DDA_Model introuvable. Editor: {editorPath} | Build: {streamingPath}");
+            SetError(
+                $"Dossier DDA_Model introuvable. Editor: {editorPath} | "
+                + $"Build: {streamingPath}"
+            );
             return;
         }
         UnityEngine.Debug.Log($"[PddaLauncher] DDA_Model utilise : {dda_path}");

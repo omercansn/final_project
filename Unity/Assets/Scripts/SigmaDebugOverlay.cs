@@ -54,18 +54,40 @@ public class SigmaDebugOverlay : MonoBehaviour
         var tc = GameplayTelemetryCollector.Instance;
 
         string sigmaStr = meta != null ? meta.sigma.ToString("F3") : "n/a";
-        string actStr   = meta != null && !string.IsNullOrEmpty(meta.action) ? meta.action : "-";
-        string ctrlStr  = meta != null && !string.IsNullOrEmpty(meta.controller) ? meta.controller : "-";
-        string diffStr  = meta != null ? $"d_idx={meta.diff_idx} s_idx={meta.state_idx}" : "-";
-        string rewStr   = meta != null ? meta.reward.ToString("F2") : "-";
+        string actStr = "-";
+        string ctrlStr = "-";
+        string diffStr = "-";
+        string rewStr = "-";
+        if (meta != null)
+        {
+            if (!string.IsNullOrEmpty(meta.action))
+            {
+                actStr = meta.action;
+            }
+            if (!string.IsNullOrEmpty(meta.controller))
+            {
+                ctrlStr = meta.controller;
+            }
+            diffStr = $"d_idx={meta.diff_idx} s_idx={meta.state_idx}";
+            rewStr = meta.reward.ToString("F2");
+        }
 
         // Bandes σ : <0.35 verte (low), 0.35-0.65 jaune (flow), >0.65 rouge (high)
         string zone = "-";
         if (meta != null)
         {
-            if (meta.sigma < 0.35f)      zone = $"<color=#80FF80>{LocalizationManager.Get("stress.zone.low")}</color>";
-            else if (meta.sigma > 0.65f) zone = $"<color=#FF8080>{LocalizationManager.Get("stress.zone.high")}</color>";
-            else                         zone = $"<color=#FFD060>{LocalizationManager.Get("stress.zone.flow")}</color>";
+            if (meta.sigma < 0.35f)
+            {
+                zone = $"<color=#80FF80>{LocalizationManager.Get("stress.zone.low")}</color>";
+            }
+            else if (meta.sigma > 0.65f)
+            {
+                zone = $"<color=#FF8080>{LocalizationManager.Get("stress.zone.high")}</color>";
+            }
+            else
+            {
+                zone = $"<color=#FFD060>{LocalizationManager.Get("stress.zone.flow")}</color>";
+            }
         }
 
         string acc = tc != null ? (tc.SessionAccuracy * 100f).ToString("F1") + "%" : "-";
@@ -75,15 +97,23 @@ public class SigmaDebugOverlay : MonoBehaviour
         string kills = tc != null ? tc.SessionKills.ToString() : "-";
         string surv = tc != null ? tc.TotalSurvivalTime.ToString("F0") + "s" : "-";
 
-        return
-            $"<b>{LocalizationManager.Get("debug.title")}</b>  [{ctrlStr}]\n" +
-            $"{LocalizationManager.Get("debug.sigma")} = {sigmaStr}   {LocalizationManager.Get("debug.zone")} = {zone}\n" +
-            $"{LocalizationManager.Get("debug.action")} = {actStr}   {LocalizationManager.Get("debug.reward")} = {rewStr}\n" +
-            $"{diffStr}\n" +
-            $"\n<b>{LocalizationManager.Get("debug.session")}</b>\n" +
-            $"{LocalizationManager.Get("debug.acc")} = {acc}   {LocalizationManager.Get("debug.shots")} = {shots}\n" +
-            $"{LocalizationManager.Get("debug.kills")} = {kills}   {LocalizationManager.Get("debug.ttk")} = {ttk}\n" +
-            $"{LocalizationManager.Get("debug.dmg")} = {dmg}   {LocalizationManager.Get("debug.surv")} = {surv}";
+        return string.Join(
+            "\n",
+            $"<b>{LocalizationManager.Get("debug.title")}</b>  [{ctrlStr}]",
+            $"{LocalizationManager.Get("debug.sigma")} = {sigmaStr}   "
+            + $"{LocalizationManager.Get("debug.zone")} = {zone}",
+            $"{LocalizationManager.Get("debug.action")} = {actStr}   "
+            + $"{LocalizationManager.Get("debug.reward")} = {rewStr}",
+            diffStr,
+            $"",
+            $"<b>{LocalizationManager.Get("debug.session")}</b>",
+            $"{LocalizationManager.Get("debug.acc")} = {acc}   "
+            + $"{LocalizationManager.Get("debug.shots")} = {shots}",
+            $"{LocalizationManager.Get("debug.kills")} = {kills}   "
+            + $"{LocalizationManager.Get("debug.ttk")} = {ttk}",
+            $"{LocalizationManager.Get("debug.dmg")} = {dmg}   "
+            + $"{LocalizationManager.Get("debug.surv")} = {surv}"
+        );
     }
 
     private void BuildUI()
@@ -93,7 +123,8 @@ public class SigmaDebugOverlay : MonoBehaviour
         Canvas canvas = canvasObj.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 200;
-        canvasObj.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         canvasObj.AddComponent<GraphicRaycaster>();
 
         // Hint always visible (top-right, faint)
@@ -101,7 +132,13 @@ public class SigmaDebugOverlay : MonoBehaviour
         hintObj.transform.SetParent(canvasObj.transform, false);
         _hint = hintObj.AddComponent<Text>();
         _hint.text = LocalizationManager.Get("debug.hint");
-        LocalizationManager.OnLanguageChanged += () => { if (_hint != null) _hint.text = LocalizationManager.Get("debug.hint"); };
+        LocalizationManager.OnLanguageChanged += () =>
+        {
+            if (_hint != null)
+            {
+                _hint.text = LocalizationManager.Get("debug.hint");
+            }
+        };
         _hint.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         _hint.fontSize = 14;
         _hint.alignment = TextAnchor.UpperRight;

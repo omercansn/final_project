@@ -46,12 +46,40 @@ public class GameHUDManager : MonoBehaviour
         canvasObj.AddComponent<GraphicRaycaster>();
 
         // Attacher les composants modulaires
-        gameObject.AddComponent<HUDCrosshair>().Initialize(mainCanvas.transform, accentColor);
-        gameObject.AddComponent<HUDHealthBar>().Initialize(mainCanvas.transform, playerHealth, accentColor, warningColor, dangerColor);
-        gameObject.AddComponent<HUDSurvivalTimer>().Initialize(mainCanvas.transform, accentColor, panelBgColor);
-        gameObject.AddComponent<HUDPddaPanel>().Initialize(mainCanvas.transform, telemetryCollector, spawnSettings, accentColor, dangerColor, warningColor, panelBgColor);
-        gameObject.AddComponent<HUDDeathScreen>().Initialize(mainCanvas.transform, dangerColor, accentColor);
-        gameObject.AddComponent<HUDQuitButton>().Initialize(mainCanvas.transform, panelBgColor);
+        gameObject.AddComponent<HUDCrosshair>().Initialize(
+            mainCanvas.transform,
+            accentColor
+        );
+        gameObject.AddComponent<HUDHealthBar>().Initialize(
+            mainCanvas.transform,
+            playerHealth,
+            accentColor,
+            warningColor,
+            dangerColor
+        );
+        gameObject.AddComponent<HUDSurvivalTimer>().Initialize(
+            mainCanvas.transform,
+            accentColor,
+            panelBgColor
+        );
+        gameObject.AddComponent<HUDPddaPanel>().Initialize(
+            mainCanvas.transform,
+            telemetryCollector,
+            spawnSettings,
+            accentColor,
+            dangerColor,
+            warningColor,
+            panelBgColor
+        );
+        gameObject.AddComponent<HUDDeathScreen>().Initialize(
+            mainCanvas.transform,
+            dangerColor,
+            accentColor
+        );
+        gameObject.AddComponent<HUDQuitButton>().Initialize(
+            mainCanvas.transform,
+            panelBgColor
+        );
 
         // Indicateurs de direction des ennemis
         if (gameObject.GetComponent<EnemyDirectionIndicator>() == null)

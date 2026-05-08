@@ -162,7 +162,10 @@ def _init_controller():
         from ql_controller import QLearningController
 
         ctrl = QLearningController(cfg, training_mode=True, epsilon=0.05)
-        print("[PDDA] Contrôleur actif : QLearningController (Phase 3 — forcé, online learning ON)")
+        print(
+            "[PDDA] Controleur actif : QLearningController "
+            "(Phase 3 - force, online learning ON)"
+        )
         return ctrl, "ql_tabular"
 
     # Mode auto : essayer QL d'abord, puis ML, puis symbolique
@@ -171,7 +174,10 @@ def _init_controller():
             from ql_controller import QLearningController
 
             ctrl = QLearningController(cfg, training_mode=True, epsilon=0.05)
-            print("[PDDA] Contrôleur actif : QLearningController (Phase 3 — auto, online learning ON)")
+            print(
+                "[PDDA] Controleur actif : QLearningController "
+                "(Phase 3 - auto, online learning ON)"
+            )
             return ctrl, "ql_tabular"
         except Exception as e:
             print(f"[PDDA] Échec du chargement QL ({e}) — tentative ML…")
@@ -389,14 +395,23 @@ def start_session(
                 if nickname and nickname.strip() and nickname.strip() != player_name:
                     session_db.update_player_nickname(player_id, nickname.strip())
                     player_name = nickname.strip()
-                    print(f"[PDDA] Pseudonyme mis à jour : id={player_id} → {player_name}")
+                    print(
+                        f"[PDDA] Pseudonyme mis a jour : id={player_id} "
+                        f"-> {player_name}"
+                    )
                 else:
-                    print(f"[PDDA] Joueur reconnu par device_id : {player_name} (id={player_id})")
+                    print(
+                        f"[PDDA] Joueur reconnu par device_id : "
+                        f"{player_name} (id={player_id})"
+                    )
 
         # 4. Pas trouve par device : tentative camera (si active).
         if player_id is None and _emotion_active:
             from emotion_analyzer import identify_player_blocking
-            face_id, face_name, face_is_new = identify_player_blocking(session_db, nickname=nickname)
+            face_id, face_name, face_is_new = identify_player_blocking(
+                session_db,
+                nickname=nickname,
+            )
             if face_id is not None:
                 player_id = face_id
                 player_name = face_name
@@ -442,7 +457,11 @@ def start_session(
     if is_new and not is_restart:
         _calibration_until[_current_session_id] = time.time() + 60.0
         session_calibrating = True
-        print(f"[PDDA] Nouveau joueur détecté ({player_name}). Calibration de 60s activée pour session #{_current_session_id}.")
+        print(
+            f"[PDDA] Nouveau joueur detecte ({player_name}). "
+            f"Calibration de 60s activee pour session "
+            f"#{_current_session_id}."
+        )
     
     # Mint a per-session token: the client uses this for every subsequent
     # call instead of a static API key, so nothing sensitive is baked into
@@ -553,7 +572,10 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
     if _is_session_calibrating(session_id):
         end_ts = _calibration_until.get(session_id, 0.0)
         remaining = max(0, int(end_ts - _time_mod.time()))
-        print(f"[PDDA] Session #{session_id} en calibration ({remaining}s restantes) — difficulté maintenue.")
+        print(
+            f"[PDDA] Session #{session_id} en calibration "
+            f"({remaining}s restantes) - difficulte maintenue."
+        )
         return DecideResponse(
             window_id=payload.window_id,
             decision=DecisionModel(

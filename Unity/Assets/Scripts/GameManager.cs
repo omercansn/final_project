@@ -36,11 +36,17 @@ public class GameManager : MonoBehaviour
     }
 
     private void Start()
-    {        // Kalibrasyon sahnesine özel görsel aydınlatma
+    {
+        // Kalibrasyon sahnesine özel görsel aydınlatma
         if (SceneManager.GetActiveScene().name == "CalibrationScene")
         {
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.8f, 0.8f, 0.8f, 1f); // Parlak beyaz/gri aydınlatma
+            RenderSettings.ambientLight = new Color(
+                0.8f,
+                0.8f,
+                0.8f,
+                1f
+            ); // Parlak beyaz/gri aydınlatma
             Debug.Log("Kalibrasyon sahnesi: Çevre aydınlatması parlak yapıldı.");
         }
         // Initialiser le chronomètre de survie
@@ -76,17 +82,20 @@ public class GameManager : MonoBehaviour
             // Mettre à jour le temps de survie tant que la partie est active
             survivalTime = Time.time - sessionStartTime;
             // NEW: If we are in CalibrationScene and 60 seconds have passed, load the main game
-            if (isCalibrating && survivalTime >= 60f && SceneManager.GetActiveScene().name == "CalibrationScene")
+            if (isCalibrating
+                && survivalTime >= 60f
+                && SceneManager.GetActiveScene().name == "CalibrationScene")
             {
-                Debug.Log("Calibration bitmiştir. Ana oyuna geçiliyor!");
+                Debug.Log("Calibration bitmiştir. Ana oyuna geciliyor!");
                 SceneManager.LoadScene("SampleScene");
-            }        }
+            }
+        }
         else
         {
             // Attendre l'appui sur Espace ou Entrée pour redémarrer (New Input System)
-            bool restartPressed = Keyboard.current != null && 
-                                 (Keyboard.current.spaceKey.wasPressedThisFrame || 
-                                  Keyboard.current.enterKey.wasPressedThisFrame);
+            bool restartPressed = Keyboard.current != null
+                && (Keyboard.current.spaceKey.wasPressedThisFrame
+                    || Keyboard.current.enterKey.wasPressedThisFrame);
 
             if (restartPressed)
             {
@@ -133,7 +142,10 @@ public class GameManager : MonoBehaviour
     /// <summary>HTTP POST /end_session so Python writes ended_at into SQLite.</summary>
     private static IEnumerator NotifyEndSession()
     {
-        using UnityWebRequest req = new UnityWebRequest(PddaApiClient.ServerBaseUrl + "/end_session", "POST");
+        using UnityWebRequest req = new UnityWebRequest(
+            PddaApiClient.ServerBaseUrl + "/end_session",
+            "POST"
+        );
         req.uploadHandler = new UploadHandlerRaw(new byte[0]);
         req.downloadHandler = new DownloadHandlerBuffer();
         req.SetRequestHeader("Content-Type", "application/json");

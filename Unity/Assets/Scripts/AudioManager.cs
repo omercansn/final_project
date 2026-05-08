@@ -133,8 +133,11 @@ public class AudioManager : MonoBehaviour
         }
         else
         {
-            Debug.Log($"[AudioManager] Couche musicale manquante : Resources/{clipPath} (.wav/.ogg). " +
-                      "Le mixage adaptatif ignorera cette couche.");
+            Debug.Log(
+                $"[AudioManager] Couche musicale manquante : "
+                + $"Resources/{clipPath} (.wav/.ogg). "
+                + "Le mixage adaptatif ignorera cette couche."
+            );
         }
 
         return src;
@@ -260,7 +263,10 @@ public class AudioManager : MonoBehaviour
     //  SFX
     // ─────────────────────────────────────────────
 
-    /// <summary>Joue un effet sonore par nom de clip (sans extension, sous Resources/Audio/SFX/).</summary>
+    /// <summary>
+    /// Joue un effet sonore par nom de clip (sans extension, sous
+    /// Resources/Audio/SFX/).
+    /// </summary>
     public void PlaySfx(string clipName, float volumeScale = 1f)
     {
         AudioClip clip = LoadSfx(clipName);
@@ -268,7 +274,8 @@ public class AudioManager : MonoBehaviour
 
         AudioSource src = _sfxPool[_sfxIdx];
         _sfxIdx = (_sfxIdx + 1) % SfxPoolSize;
-        src.PlayOneShot(clip, _masterVolume * _sfxVolume * Mathf.Clamp01(volumeScale));
+        float volume = _masterVolume * _sfxVolume * Mathf.Clamp01(volumeScale);
+        src.PlayOneShot(clip, volume);
     }
 
     private AudioClip LoadSfx(string name)
@@ -281,7 +288,10 @@ public class AudioManager : MonoBehaviour
         {
             _sfxMissing.Add(name);
             // Ne logge qu'une fois par clip pour ne pas spammer la console.
-            Debug.Log($"[AudioManager] SFX manquant : Resources/Audio/SFX/{name} (.wav/.ogg) — ignoré.");
+            Debug.Log(
+                $"[AudioManager] SFX manquant : Resources/Audio/SFX/"
+                + $"{name} (.wav/.ogg) - ignore."
+            );
             return null;
         }
         _sfxCache[name] = clip;

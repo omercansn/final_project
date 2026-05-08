@@ -38,7 +38,8 @@ public class DamageVignetteEffect : MonoBehaviour
         Canvas canvas = canvasObj.AddComponent<Canvas>();
         canvas.renderMode  = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 200;
-        canvasObj.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         canvasObj.AddComponent<GraphicRaycaster>().blockingMask = 0; // ne bloque pas les clics
 
         // Image plein-écran rouge foncé, alpha 0 au repos
@@ -58,7 +59,9 @@ public class DamageVignetteEffect : MonoBehaviour
         _vignetteImage.raycastTarget = false;
     }
 
-    /// <summary>Déclencher l'effet de flash (appel statique depuis n'importe quel script).</summary>
+    /// <summary>
+    /// Déclencher l'effet de flash (appel statique depuis n'importe quel script).
+    /// </summary>
     public static void Flash()
     {
         if (Instance != null) Instance.TriggerFlash();

@@ -19,10 +19,20 @@ public class HUDCrosshair : MonoBehaviour
         float length = 12f;
         float gap = 4f;
 
-        CreateLine(container.transform, "Top",    0, gap,    thickness, length, crossColor);
-        CreateLine(container.transform, "Bottom", 0, -gap,   thickness, length, crossColor, true);
-        CreateLine(container.transform, "Left",  -gap, 0,    length, thickness, crossColor);
-        CreateLine(container.transform, "Right",  gap, 0,    length, thickness, crossColor, false, true);
+        CreateLine(container.transform, "Top", 0, gap, thickness, length, crossColor);
+        CreateLine(container.transform, "Bottom", 0, -gap, thickness, length, crossColor, true);
+        CreateLine(container.transform, "Left", -gap, 0, length, thickness, crossColor);
+        CreateLine(
+            container.transform,
+            "Right",
+            gap,
+            0,
+            length,
+            thickness,
+            crossColor,
+            false,
+            true
+        );
 
         GameObject dot = new GameObject("Dot", typeof(RectTransform));
         dot.transform.SetParent(container.transform, false);
@@ -32,7 +42,17 @@ public class HUDCrosshair : MonoBehaviour
         dotRt.sizeDelta = new Vector2(3, 3);
     }
 
-    private void CreateLine(Transform parent, string name, float offsetX, float offsetY, float width, float height, Color color, bool flipY = false, bool flipX = false)
+    private void CreateLine(
+        Transform parent,
+        string name,
+        float offsetX,
+        float offsetY,
+        float width,
+        float height,
+        Color color,
+        bool flipY = false,
+        bool flipX = false
+    )
     {
         GameObject line = new GameObject(name, typeof(RectTransform));
         line.transform.SetParent(parent, false);

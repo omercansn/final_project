@@ -52,13 +52,20 @@ class WebEmotionState:
     _DEAD_ZONE_THRESHOLD: float = 0.06
 
     def update(self, valence: float, face_detected: bool) -> None:
+        """Mettre a jour l'etat emotionnel en mode thread-safe."""
         with self._lock:
             if len(self._baseline_samples) < self._BASELINE_COUNT:
                 if face_detected:
                     self._baseline_samples.append(valence)
                     if len(self._baseline_samples) == self._BASELINE_COUNT:
-                        self._baseline_valence = sum(self._baseline_samples) / len(self._baseline_samples)
-                        print(f"[WebEmotion] Baseline calibré : {self._baseline_valence:.4f}")
+                        baseline = sum(self._baseline_samples) / len(
+                            self._baseline_samples
+                        )
+                        self._baseline_valence = baseline
+                        print(
+                            f"[WebEmotion] Baseline calibre : "
+                            f"{self._baseline_valence:.4f}"
+                        )
                 self.valence = 0.5
             else:
                 delta = valence - self._baseline_valence
@@ -72,6 +79,7 @@ class WebEmotionState:
             self.last_update = time.time()
 
     def get_valence(self) -> float:
+        """Retourner la valence courante (0.5 si stale ou sans visage)."""
         with self._lock:
             # No frames in the last 10s OR no face → return neutral.
             if time.time() - self.last_update > 10.0:
@@ -94,8 +102,13 @@ _frame_lock = threading.Lock()
 
 # Path to the FaceLandmarker model bundle. Download once with:
 #   wget -O models/face_landmarker.task \
-#     https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
-_MODEL_PATH = Path(__file__).resolve().parent / "models" / "face_landmarker.task"
+#     https://storage.googleapis.com/mediapipe-models/face_landmarker/
+#     face_landmarker/float16/1/face_landmarker.task
+_MODEL_PATH = (
+    Path(__file__).resolve().parent
+    / "models"
+    / "face_landmarker.task"
+)
 
 _cv2: Any = None
 _np: Any = None
@@ -140,7 +153,10 @@ def _ensure_pipeline() -> bool:
 
         if not _MODEL_PATH.exists():
             _analysis_disabled = True
-            print(f"[WebEmotion] Modèle introuvable : {_MODEL_PATH} — analyse désactivée.")
+            print(
+                f"[WebEmotion] Modele introuvable : {_MODEL_PATH} "
+                "- analyse desactivee."
+            )
             return False
 
         try:
@@ -197,7 +213,10 @@ def _compute_valence(landmarks, img_h: int, img_w: int) -> float:
     right_eye = _pt(_RIGHT_EYE_TOP)
 
     face_width = np.linalg.norm(mouth_right - mouth_left) + 1e-6
-    brow_dist = (abs(left_eye[1] - left_brow[1]) + abs(right_eye[1] - right_brow[1])) / 2.0
+    brow_dist = (
+        abs(left_eye[1] - left_brow[1])
+        + abs(right_eye[1] - right_brow[1])
+    ) / 2.0
     brow_ratio = brow_dist / face_width
     brow_score = float(np.clip((brow_ratio - 0.08) / 0.27, 0.0, 1.0))
 
@@ -210,9 +229,7 @@ def _compute_valence(landmarks, img_h: int, img_w: int) -> float:
 
 
 def start_emotion_analyzer() -> None:
-    """Mark the pipeline as armed. The actual cv2/mediapipe init is deferred
-    to the first uploaded frame so a missing dependency only logs a warning
-    instead of crashing the whole API server at startup."""
+    """Armer le pipeline (init lazy a la premiere frame upload)."""
     emotion_state.is_active = True
     print("[PDDA] Web emotion pipeline armed (upload mode, lazy init).")
 
@@ -254,5 +271,6 @@ def feed_frame(jpeg_bytes: bytes) -> None:
 
 
 def get_latest_frame() -> bytes | None:
+    """Retourner la derniere frame JPEG (ou None si absente)."""
     with _frame_lock:
         return _latest_frame_jpeg

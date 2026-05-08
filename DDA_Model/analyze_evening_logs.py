@@ -1,7 +1,10 @@
 import json
 import os
 
-log_file = r"c:\Users\ASUS\Desktop\les notes de la classe 4\final_project\DDA_Model\logs\pdda_windows.jsonl"
+log_file = (
+    r"c:\Users\ASUS\Desktop\les notes de la classe 4\final_project"
+    r"\DDA_Model\logs\pdda_windows.jsonl"
+)
 
 if not os.path.exists(log_file):
     print(f"Error: {log_file} does not exist.")
@@ -37,13 +40,26 @@ with open(log_file, 'r', encoding='utf-8') as f:
                 output_lines.append(f"### Window {window} ({ts})")
                 output_lines.append(f"- **Action:** {action}")
                 output_lines.append(f"- **Stress:** `{stress:.4f}` | **Valence:** `{valence:.4f}`")
-                output_lines.append(f"- **Difficulty:** Spawn: `{b_spawn:.1f}s` -> `{a_spawn:.1f}s` | Max Enemies: `{before.get('max_active_enemies')}` -> `{after.get('max_active_enemies')}`")
-                output_lines.append(f"- **State:** Acc: `{state.get('accuracy')*100:.1f}%` | Dmg: `{state.get('damage_taken')}` | TTK: `{state.get('time_to_kill'):.1f}s` | Surv: `{state.get('survival_time'):.2f}s`")
+                output_lines.append(
+                    f"- **Difficulty:** Spawn: `{b_spawn:.1f}s` -> "
+                    f"`{a_spawn:.1f}s` | Max Enemies: "
+                    f"`{before.get('max_active_enemies')}` -> "
+                    f"`{after.get('max_active_enemies')}`"
+                )
+                output_lines.append(
+                    f"- **State:** Acc: `{state.get('accuracy')*100:.1f}%` | "
+                    f"Dmg: `{state.get('damage_taken')}` | "
+                    f"TTK: `{state.get('time_to_kill'):.1f}s` | "
+                    f"Surv: `{state.get('survival_time'):.2f}s`"
+                )
                 output_lines.append("\n---\n")
         except Exception as e:
             pass
 
-artifact_path = r"c:\Users\ASUS\.gemini\antigravity\brain\a0c1a8ab-cd48-4f8e-b66c-ad1cc43e0f85\evening_log_analysis.md"
+artifact_path = (
+    r"c:\Users\ASUS\.gemini\antigravity\brain"
+    r"\a0c1a8ab-cd48-4f8e-b66c-ad1cc43e0f85\evening_log_analysis.md"
+)
 with open(artifact_path, 'w', encoding='utf-8') as out:
     out.write("\n".join(output_lines))
 

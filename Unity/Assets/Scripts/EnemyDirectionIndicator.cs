@@ -96,8 +96,12 @@ public class EnemyDirectionIndicator : MonoBehaviour
             float h = (Screen.height / 2f) - edgeMargin;
 
             // Intersection du rayon (0,0) + t * dirOnScreen avec le rectangle [-w, w] x [-h, h]
-            float tX = Mathf.Abs(dirOnScreen.x) > 0.001f ? w / Mathf.Abs(dirOnScreen.x) : float.MaxValue;
-            float tY = Mathf.Abs(dirOnScreen.y) > 0.001f ? h / Mathf.Abs(dirOnScreen.y) : float.MaxValue;
+            float tX = Mathf.Abs(dirOnScreen.x) > 0.001f
+                ? w / Mathf.Abs(dirOnScreen.x)
+                : float.MaxValue;
+            float tY = Mathf.Abs(dirOnScreen.y) > 0.001f
+                ? h / Mathf.Abs(dirOnScreen.y)
+                : float.MaxValue;
             float t = Mathf.Min(tX, tY);
 
             // Position finale de la flèche

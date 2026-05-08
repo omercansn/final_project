@@ -113,9 +113,17 @@ public class EnemyHealthBar : MonoBehaviour
 
             // Dégradé de couleur selon le ratio
             if (displayedRatio > 0.6f)
-                fillBar.color = Color.Lerp(damagedColor, healthyColor, (displayedRatio - 0.6f) / 0.4f);
+                fillBar.color = Color.Lerp(
+                    damagedColor,
+                    healthyColor,
+                    (displayedRatio - 0.6f) / 0.4f
+                );
             else if (displayedRatio > 0.3f)
-                fillBar.color = Color.Lerp(criticalColor, damagedColor, (displayedRatio - 0.3f) / 0.3f);
+                fillBar.color = Color.Lerp(
+                    criticalColor,
+                    damagedColor,
+                    (displayedRatio - 0.3f) / 0.3f
+                );
             else
                 fillBar.color = criticalColor;
         }

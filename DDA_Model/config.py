@@ -51,7 +51,13 @@ class PDDAConfig:
     init_hard_spawn_points: int = 4
 
     @staticmethod
-    def get_dynamic_sigma(state, use_camera_weight: float = 0.30, use_damage_weight: float = 0.35, use_ttk_weight: float = 0.20, use_acc_weight: float = 0.15) -> float:
+    def get_dynamic_sigma(
+        state,
+        use_camera_weight: float = 0.30,
+        use_damage_weight: float = 0.35,
+        use_ttk_weight: float = 0.20,
+        use_acc_weight: float = 0.15,
+    ) -> float:
         """
         Calcule le score de stress σ en ajustant dynamiquement les poids
         selon les fonctionnalités activées via l'interface Unity.
@@ -96,7 +102,10 @@ class PDDAConfig:
             # high difficulty don't immediately spike sigma to "élevé".
             raw_dmg = max(0.0, state.damage_taken - 5.0)
             val_dmg = min(1.0, raw_dmg / 20.0) if use_dmg else 0.0
-            val_ttk = min(1.0, state.time_to_kill / 4.0) if (use_ttk and state.time_to_kill > 0) else 0.0
+            if use_ttk and state.time_to_kill > 0:
+                val_ttk = min(1.0, state.time_to_kill / 4.0)
+            else:
+                val_ttk = 0.0
             val_acc = max(0.0, 1.0 - state.accuracy) if use_acc else 0.0
             base_stress = (w_dmg * val_dmg + w_ttk * val_ttk + w_acc * val_acc) / base_weight
 

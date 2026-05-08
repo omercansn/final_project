@@ -38,7 +38,13 @@ public class HUDQuitButton : MonoBehaviour
         Text btnText = txtObj.AddComponent<Text>();
         btnText.text = LocalizationManager.Get("hud.escmenu");
         // Rebuild label on language change.
-        LocalizationManager.OnLanguageChanged += () => { if (btnText != null) btnText.text = LocalizationManager.Get("hud.escmenu"); };
+        LocalizationManager.OnLanguageChanged += () =>
+        {
+            if (btnText != null)
+            {
+                btnText.text = LocalizationManager.Get("hud.escmenu");
+            }
+        };
         btnText.font = Font.CreateDynamicFontFromOSFont("Consolas", 12);
         btnText.fontSize = 12;
         btnText.color = new Color(1f, 0.4f, 0.35f, 0.8f);

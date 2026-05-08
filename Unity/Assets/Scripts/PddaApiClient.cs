@@ -103,7 +103,10 @@ public class PddaApiClient : MonoBehaviour
         // to prevent false "Restarts" and duplicate sessions from being created.
         if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "CalibrationScene")
         {
-            Debug.Log("[PDDA] Kalibrasyon sahnesindeyiz, API başlatması atlanıyor (Çift oturum önlendi).");
+            Debug.Log(
+                "[PDDA] Kalibrasyon sahnesindeyiz, API baslatmasi "
+                + "atlanıyor (Cift oturum onlendi)."
+            );
             return;
         }
 
@@ -177,7 +180,10 @@ public class PddaApiClient : MonoBehaviour
                 query.Add("force_new=true");
                 PlayerPrefs.SetInt(ForceNewPrefKey, 0); // one-shot
                 PlayerPrefs.Save();
-                Debug.Log("[PDDA] force_new : nouvel UUID local + creation forcee cote serveur.");
+                Debug.Log(
+                    "[PDDA] force_new : nouvel UUID local + creation "
+                    + "forcee cote serveur."
+                );
             }
         }
         if (!string.IsNullOrEmpty(DeviceId))
@@ -190,7 +196,9 @@ public class PddaApiClient : MonoBehaviour
 
         if (request.result == UnityWebRequest.Result.Success)
         {
-            StartSessionResponse response = JsonUtility.FromJson<StartSessionResponse>(request.downloadHandler.text);
+            StartSessionResponse response = JsonUtility.FromJson<StartSessionResponse>(
+                request.downloadHandler.text
+            );
 
             // Persist the per-session token so every other endpoint can be reached.
             if (response != null && !string.IsNullOrEmpty(response.session_token))
@@ -199,10 +207,15 @@ public class PddaApiClient : MonoBehaviour
 
                 // If the player consented to camera analysis at the menu, start
                 // the browser-side capture loop now that we have a token.
-                if (PlayerPrefs.GetInt("CameraConsent", 0) == 1 && !PddaWebCamera.IsActive)
+                if (PlayerPrefs.GetInt("CameraConsent", 0) == 1
+                    && !PddaWebCamera.IsActive)
                 {
                     string uploadUrl = ServerBaseUrl.TrimEnd('/') + "/upload_frame";
-                    PddaWebCamera.StartCapture(uploadUrl, SessionToken, 2000);
+                    PddaWebCamera.StartCapture(
+                        uploadUrl,
+                        SessionToken,
+                        2000
+                    );
                     Debug.Log("[PDDA] Browser camera capture demandée.");
                 }
             }
@@ -210,24 +223,34 @@ public class PddaApiClient : MonoBehaviour
             if (response != null && GameManager.Instance != null)
             {
                 GameManager.Instance.isCalibrating = response.calibrating;                
-                string currentScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                    string currentScene =
+                        UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
                 
                 // Sahne yönlendirmesi
                 if (response.calibrating && currentScene != "CalibrationScene")
                 {
-                    Debug.Log("[PDDA] Yeni oyuncu, Kalibrasyon sahnesine yönlendiriliyor.");
+                    Debug.Log(
+                        "[PDDA] Yeni oyuncu, Kalibrasyon sahnesine "
+                        + "yonlendiriliyor."
+                    );
                     // Set flag BEFORE loading so CalibrationScene's InitializeSession
                     // sends is_restart=true and doesn't trigger the redirect loop again.
                     _sessionInitialized = true;
                     UnityEngine.SceneManagement.SceneManager.LoadScene("CalibrationScene");
                     yield break;
                 }
-                else if (!response.calibrating && currentScene == "CalibrationScene" && !_sessionInitialized)
+                else if (!response.calibrating
+                    && currentScene == "CalibrationScene"
+                    && !_sessionInitialized)
                 {
                     // Only skip calibration if this was a fresh (non-restart) call that found
                     // a known player. When _sessionInitialized=true (restart), we stay in
                     // CalibrationScene and let CalibrationSceneManager handle the timer.
-                    Debug.Log("[PDDA] Eski/Kayıtlı oyuncu, kalibrasyon atlanıp doğrudan ana oyuna (SampleScene) yönlendiriliyor.");
+                    Debug.Log(
+                        "[PDDA] Eski/Kayitli oyuncu, kalibrasyon "
+                        + "atlanip dogrudan ana oyuna (SampleScene) "
+                        + "yonlendiriliyor."
+                    );
                     UnityEngine.SceneManagement.SceneManager.LoadScene("SampleScene");
                     yield break;
                 }            }
@@ -235,7 +258,10 @@ public class PddaApiClient : MonoBehaviour
             // Appliquer la difficulté initiale UNIQUEMENT au premier lancement
             if (!_sessionInitialized && response != null && response.initial_difficulty != null)
             {
-                Debug.Log($"[PDDA] Joueur identifié : {response.player.name}. Configuration initiale appliquée.");
+                Debug.Log(
+                    $"[PDDA] Joueur identifie : {response.player.name}. "
+                    + "Configuration initiale appliquee."
+                );
                 spawnSettings.ApplyDecision(
                     response.initial_difficulty.spawn_interval,
                     response.initial_difficulty.max_active_enemies,
@@ -245,7 +271,10 @@ public class PddaApiClient : MonoBehaviour
         }
         else
         {
-            Debug.LogWarning($"[PDDA] Echec de l'initialisation de la session : {request.error}");
+            Debug.LogWarning(
+                $"[PDDA] Echec de l'initialisation de la session : "
+                + $"{request.error}"
+            );
         }
 
         // Marquer la session comme initialisée (ne plus réinitialiser la difficulté)

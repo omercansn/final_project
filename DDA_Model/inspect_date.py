@@ -10,6 +10,7 @@ DB_PATH = Path(__file__).resolve().parent / "data" / "pdda_sessions.db"
 
 
 def main(date_str: str) -> None:
+    """Afficher les sessions et fenetres de decision pour une date donnee."""
     if not DB_PATH.exists():
         print(f"DB introuvable : {DB_PATH}")
         return
@@ -37,7 +38,8 @@ def main(date_str: str) -> None:
             f"start={started}  end={ended}  {cam}  "
             f"kills={s['kills']:>3}  acc={s['accuracy']:>4.2f}  "
             f"dmg={s['total_dmg']:>5.0f}  surv={s['survival_s']:>5.0f}s  "
-            f"sigma={s['avg_stress']:>4.2f}  windows={s['windows']}  dw_rows={n_dw}"
+            f"sigma={s['avg_stress']:>4.2f}  windows={s['windows']}  "
+            f"dw_rows={n_dw}"
         )
     print()
 
@@ -72,8 +74,12 @@ def main(date_str: str) -> None:
             for r in db.execute(
                 f"SELECT * FROM nasa_tlx WHERE session_id IN ({sids}) ORDER BY id"
             ):
-                print(f"  sid={r['session_id']}  M={r['mental_demand']} P={r['physical_demand']} "
-                      f"T={r['temporal_demand']} Pf={r['performance']} E={r['effort']} F={r['frustration']}")
+                print(
+                    f"  sid={r['session_id']}  M={r['mental_demand']} "
+                    f"P={r['physical_demand']} T={r['temporal_demand']} "
+                    f"Pf={r['performance']} E={r['effort']} "
+                    f"F={r['frustration']}"
+                )
 
     db.close()
 

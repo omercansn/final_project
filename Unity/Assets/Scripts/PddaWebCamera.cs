@@ -15,7 +15,11 @@ using UnityEngine;
 public static class PddaWebCamera
 {
 #if UNITY_WEBGL && !UNITY_EDITOR
-    [DllImport("__Internal")] private static extern void PddaStartCamera(string uploadUrl, string sessionToken, int intervalMs);
+    [DllImport("__Internal")] private static extern void PddaStartCamera(
+        string uploadUrl,
+        string sessionToken,
+        int intervalMs
+    );
     [DllImport("__Internal")] private static extern void PddaStopCamera();
     [DllImport("__Internal")] private static extern int PddaIsCameraActive();
     [DllImport("__Internal")] private static extern string PddaGetCameraError();

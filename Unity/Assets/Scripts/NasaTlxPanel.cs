@@ -33,12 +33,48 @@ public class NasaTlxPanel : MonoBehaviour
     // panel respects the active language.
     private static readonly Item[] _items = new Item[]
     {
-        new Item { Key = "mental_demand",   LabelKey = "tlx.mental",      LeftKey = "tlx.anchor.low",  RightKey = "tlx.anchor.high" },
-        new Item { Key = "physical_demand", LabelKey = "tlx.physical",    LeftKey = "tlx.anchor.low",  RightKey = "tlx.anchor.high" },
-        new Item { Key = "temporal_demand", LabelKey = "tlx.temporal",    LeftKey = "tlx.anchor.low",  RightKey = "tlx.anchor.high" },
-        new Item { Key = "performance",     LabelKey = "tlx.performance", LeftKey = "tlx.anchor.good", RightKey = "tlx.anchor.bad"  },
-        new Item { Key = "effort",          LabelKey = "tlx.effort",      LeftKey = "tlx.anchor.low",  RightKey = "tlx.anchor.high" },
-        new Item { Key = "frustration",     LabelKey = "tlx.frustration", LeftKey = "tlx.anchor.low",  RightKey = "tlx.anchor.high" },
+        new Item
+        {
+            Key = "mental_demand",
+            LabelKey = "tlx.mental",
+            LeftKey = "tlx.anchor.low",
+            RightKey = "tlx.anchor.high",
+        },
+        new Item
+        {
+            Key = "physical_demand",
+            LabelKey = "tlx.physical",
+            LeftKey = "tlx.anchor.low",
+            RightKey = "tlx.anchor.high",
+        },
+        new Item
+        {
+            Key = "temporal_demand",
+            LabelKey = "tlx.temporal",
+            LeftKey = "tlx.anchor.low",
+            RightKey = "tlx.anchor.high",
+        },
+        new Item
+        {
+            Key = "performance",
+            LabelKey = "tlx.performance",
+            LeftKey = "tlx.anchor.good",
+            RightKey = "tlx.anchor.bad",
+        },
+        new Item
+        {
+            Key = "effort",
+            LabelKey = "tlx.effort",
+            LeftKey = "tlx.anchor.low",
+            RightKey = "tlx.anchor.high",
+        },
+        new Item
+        {
+            Key = "frustration",
+            LabelKey = "tlx.frustration",
+            LeftKey = "tlx.anchor.low",
+            RightKey = "tlx.anchor.high",
+        },
     };
 
     private readonly Dictionary<string, Slider> _sliders = new Dictionary<string, Slider>();
@@ -82,7 +118,10 @@ public class NasaTlxPanel : MonoBehaviour
 
     private IEnumerator PostTlxThenComplete(string json)
     {
-        using UnityWebRequest req = new UnityWebRequest(PddaApiClient.ServerBaseUrl + "/nasa_tlx", "POST");
+        using UnityWebRequest req = new UnityWebRequest(
+            PddaApiClient.ServerBaseUrl + "/nasa_tlx",
+            "POST"
+        );
         byte[] body = Encoding.UTF8.GetBytes(json);
         req.uploadHandler = new UploadHandlerRaw(body);
         req.downloadHandler = new DownloadHandlerBuffer();
@@ -201,12 +240,24 @@ public class NasaTlxPanel : MonoBehaviour
 
         // Buttons (always inside card bottom, well above the edge)
         float btnY = -CARD_H / 2f + 45f;
-        Button submitBtn = AddButton(card.transform, "SubmitBtn", LocalizationManager.Get("tlx.submit"),
-            new Vector2(-90, btnY), new Vector2(160, 42), new Color(0.20f, 0.50f, 0.30f, 1f));
+        Button submitBtn = AddButton(
+            card.transform,
+            "SubmitBtn",
+            LocalizationManager.Get("tlx.submit"),
+            new Vector2(-90, btnY),
+            new Vector2(160, 42),
+            new Color(0.20f, 0.50f, 0.30f, 1f)
+        );
         submitBtn.onClick.AddListener(Submit);
 
-        Button skipBtn = AddButton(card.transform, "SkipBtn", LocalizationManager.Get("tlx.skip"),
-            new Vector2(90, btnY), new Vector2(160, 42), new Color(0.32f, 0.32f, 0.32f, 1f));
+        Button skipBtn = AddButton(
+            card.transform,
+            "SkipBtn",
+            LocalizationManager.Get("tlx.skip"),
+            new Vector2(90, btnY),
+            new Vector2(160, 42),
+            new Color(0.32f, 0.32f, 0.32f, 1f)
+        );
         skipBtn.onClick.AddListener(Skip);
     }
 

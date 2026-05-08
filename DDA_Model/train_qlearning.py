@@ -290,7 +290,10 @@ def main() -> None:
         sys.exit(1)
 
     # 2. Entraîner
-    print(f"\n[2/3] Entrainement ({args.episodes} episodes, alpha={args.alpha}, gamma={args.gamma})...\n")
+    print(
+        f"\n[2/3] Entrainement ({args.episodes} episodes, "
+        f"alpha={args.alpha}, gamma={args.gamma})...\n"
+    )
     agent = train(
         transitions,
         n_episodes=args.episodes,

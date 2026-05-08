@@ -182,7 +182,12 @@ public class MainMenuManager : MonoBehaviour
             : new Color(_panelBg.r, _panelBg.g, _panelBg.b, 0.85f);
 
         Outline outline = obj.AddComponent<Outline>();
-        outline.effectColor = new Color(_accentColor.r, _accentColor.g, _accentColor.b, isActive ? 0.85f : 0.35f);
+        outline.effectColor = new Color(
+            _accentColor.r,
+            _accentColor.g,
+            _accentColor.b,
+            isActive ? 0.85f : 0.35f
+        );
         outline.effectDistance = new Vector2(1, 1);
 
         Button btn = obj.AddComponent<Button>();
@@ -206,8 +211,14 @@ public class MainMenuManager : MonoBehaviour
     private void BuildTitle(Transform parent)
     {
         // Titre principal
-        Text title = CreateText(parent, "Title", LocalizationManager.Get("menu.title"),
-            52, _accentColor, TextAnchor.MiddleCenter);
+        Text title = CreateText(
+            parent,
+            "Title",
+            LocalizationManager.Get("menu.title"),
+            52,
+            _accentColor,
+            TextAnchor.MiddleCenter
+        );
         RectTransform trt = title.GetComponent<RectTransform>();
         trt.anchorMin = new Vector2(0.1f, 0.72f);
         trt.anchorMax = new Vector2(0.9f, 0.88f);
@@ -263,13 +274,26 @@ public class MainMenuManager : MonoBehaviour
         _inputNickname = nickPanel.AddComponent<InputField>();
         _inputNickname.targetGraphic = nickBg;
         
-        Text nickText = CreateText(nickPanel.transform, "NickText", "", 18, _textColor, TextAnchor.MiddleLeft);
+        Text nickText = CreateText(
+            nickPanel.transform,
+            "NickText",
+            "",
+            18,
+            _textColor,
+            TextAnchor.MiddleLeft
+        );
         RectTransform ntRt = nickText.GetComponent<RectTransform>();
         ntRt.anchorMin = Vector2.zero; ntRt.anchorMax = Vector2.one;
         ntRt.offsetMin = new Vector2(15, 0); ntRt.offsetMax = new Vector2(-15, 0);
         
-        Text nickPlaceholder = CreateText(nickPanel.transform, "NickPlaceholder",
-            LocalizationManager.Get("menu.nickname.placeholder"), 18, _subtitleColor, TextAnchor.MiddleLeft);
+        Text nickPlaceholder = CreateText(
+            nickPanel.transform,
+            "NickPlaceholder",
+            LocalizationManager.Get("menu.nickname.placeholder"),
+            18,
+            _subtitleColor,
+            TextAnchor.MiddleLeft
+        );
         RectTransform npRt = nickPlaceholder.GetComponent<RectTransform>();
         npRt.anchorMin = Vector2.zero; npRt.anchorMax = Vector2.one;
         npRt.offsetMin = new Vector2(15, 0); npRt.offsetMax = new Vector2(-15, 0);
@@ -296,11 +320,36 @@ public class MainMenuManager : MonoBehaviour
         ptRt.offsetMax = Vector2.zero;
 
         // Toggles — 5 lignes resserrees dans le panneau (param. + override profil).
-        _tglCamera    = CreateToggle(togglesPanel.transform, "TglCamera",    LocalizationManager.Get("menu.dda.camera"),    0.66f);
-        _tglAccuracy  = CreateToggle(togglesPanel.transform, "TglAccuracy",  LocalizationManager.Get("menu.dda.accuracy"),  0.50f);
-        _tglDamage    = CreateToggle(togglesPanel.transform, "TglDamage",    LocalizationManager.Get("menu.dda.damage"),    0.34f);
-        _tglTTK       = CreateToggle(togglesPanel.transform, "TglTTK",       LocalizationManager.Get("menu.dda.ttk"),       0.18f);
-        _tglNewPlayer = CreateToggle(togglesPanel.transform, "TglNewPlayer", LocalizationManager.Get("menu.newplayer"),     0.02f);
+        _tglCamera = CreateToggle(
+            togglesPanel.transform,
+            "TglCamera",
+            LocalizationManager.Get("menu.dda.camera"),
+            0.66f
+        );
+        _tglAccuracy = CreateToggle(
+            togglesPanel.transform,
+            "TglAccuracy",
+            LocalizationManager.Get("menu.dda.accuracy"),
+            0.50f
+        );
+        _tglDamage = CreateToggle(
+            togglesPanel.transform,
+            "TglDamage",
+            LocalizationManager.Get("menu.dda.damage"),
+            0.34f
+        );
+        _tglTTK = CreateToggle(
+            togglesPanel.transform,
+            "TglTTK",
+            LocalizationManager.Get("menu.dda.ttk"),
+            0.18f
+        );
+        _tglNewPlayer = CreateToggle(
+            togglesPanel.transform,
+            "TglNewPlayer",
+            LocalizationManager.Get("menu.newplayer"),
+            0.02f
+        );
         // Le profil neuf est rarement coche — par defaut OFF (les autres sont ON).
         _tglNewPlayer.isOn = false;
 
@@ -369,13 +418,48 @@ public class MainMenuManager : MonoBehaviour
         srt.offsetMax = Vector2.zero;
 
         // Liste de contrôles
-        AddControlRow(panel.transform, "WASD",                                   LocalizationManager.Get("howto.move"),  0.66f);
-        AddControlRow(panel.transform, "MOUSE",                                  LocalizationManager.Get("howto.look"),  0.57f);
-        AddControlRow(panel.transform, LocalizationManager.Get("howto.key.leftclick"), LocalizationManager.Get("howto.fire"),  0.48f);
-        AddControlRow(panel.transform, "SPACE",                                  LocalizationManager.Get("howto.jump"),  0.39f);
-        AddControlRow(panel.transform, "C",                                      LocalizationManager.Get("howto.cam"),   0.30f);
-        AddControlRow(panel.transform, "ESC",                                    LocalizationManager.Get("howto.pause"), 0.21f);
-        AddControlRow(panel.transform, "F3",                                     LocalizationManager.Get("howto.debug"), 0.12f);
+        AddControlRow(
+            panel.transform,
+            "WASD",
+            LocalizationManager.Get("howto.move"),
+            0.66f
+        );
+        AddControlRow(
+            panel.transform,
+            "MOUSE",
+            LocalizationManager.Get("howto.look"),
+            0.57f
+        );
+        AddControlRow(
+            panel.transform,
+            LocalizationManager.Get("howto.key.leftclick"),
+            LocalizationManager.Get("howto.fire"),
+            0.48f
+        );
+        AddControlRow(
+            panel.transform,
+            "SPACE",
+            LocalizationManager.Get("howto.jump"),
+            0.39f
+        );
+        AddControlRow(
+            panel.transform,
+            "C",
+            LocalizationManager.Get("howto.cam"),
+            0.30f
+        );
+        AddControlRow(
+            panel.transform,
+            "ESC",
+            LocalizationManager.Get("howto.pause"),
+            0.21f
+        );
+        AddControlRow(
+            panel.transform,
+            "F3",
+            LocalizationManager.Get("howto.debug"),
+            0.12f
+        );
 
         // Bouton Fermer
         Button btnClose = CreateButton(panel.transform, "BtnClose",
@@ -653,7 +737,14 @@ public class MainMenuManager : MonoBehaviour
         toggle.graphic = checkImg;
 
         // Label
-        Text txt = CreateText(toggleObj.transform, "Label", label, 16, _textColor, TextAnchor.MiddleLeft);
+        Text txt = CreateText(
+            toggleObj.transform,
+            "Label",
+            label,
+            16,
+            _textColor,
+            TextAnchor.MiddleLeft
+        );
         RectTransform txtRt = txt.GetComponent<RectTransform>();
         txtRt.anchorMin = new Vector2(0f, 0f);
         txtRt.anchorMax = new Vector2(1f, 1f);

@@ -77,7 +77,11 @@ W_LOW_BAND = 0.20           # w6 — pénalise σ trop bas (<0.30), empêche all
 # =====================================================================
 
 
-def compute_sigma(state: TelemetryWindow, smoothed_sigma: float, smoothing_factor: float = 0.5) -> float:
+def compute_sigma(
+    state: TelemetryWindow,
+    smoothed_sigma: float,
+    smoothing_factor: float = 0.5,
+) -> float:
     """Calculer le score de stress composite σ ∈ [0, 1] avec lissage (EMA).
 
     Le lissage est appliqué sur la valeur précédente passée en paramètre
@@ -101,7 +105,10 @@ def compute_sigma(state: TelemetryWindow, smoothed_sigma: float, smoothing_facto
     if state.survival_time < 4.5:
         return 1.0, raw_sigma
 
-    new_smoothed = smoothing_factor * smoothed_sigma + (1.0 - smoothing_factor) * raw_sigma  # 0.5 → faster reaction to stress changes
+    new_smoothed = (
+        smoothing_factor * smoothed_sigma
+        + (1.0 - smoothing_factor) * raw_sigma
+    )
     return new_smoothed, new_smoothed
 
 
@@ -400,9 +407,18 @@ class QLearningController:
             if ch_spawns:
                 spawns += 1
 
-        spawn = max(self.cfg.min_spawn_interval, min(self.cfg.max_spawn_interval, spawn))
-        enemies = max(self.cfg.min_active_enemies, min(self.cfg.max_active_enemies, enemies))
-        spawns = max(self.cfg.min_active_spawn_points, min(self.cfg.max_active_spawn_points, spawns))
+        spawn = max(
+            self.cfg.min_spawn_interval,
+            min(self.cfg.max_spawn_interval, spawn),
+        )
+        enemies = max(
+            self.cfg.min_active_enemies,
+            min(self.cfg.max_active_enemies, enemies),
+        )
+        spawns = max(
+            self.cfg.min_active_spawn_points,
+            min(self.cfg.max_active_spawn_points, spawns),
+        )
 
         return replace(
             current,
@@ -498,7 +514,10 @@ class QLearningController:
                     # sans hysteresis — le joueur souffre vraiment.
                     self._high_stress_count = 0
                     self._ceiling_hold_count = 0
-                    print(f"[QLearning] Stress critique à diff max (s={sigma:.2f}) → ALLEGER immédiat.")
+                    print(
+                        f"[QLearning] Stress critique a diff max "
+                        f"(s={sigma:.2f}) -> ALLEGER immediat."
+                    )
                 else:
                     # Stress élevé mais pas critique : attendre N fenêtres
                     # consécutives avant d'alléger (anti-spike).
@@ -506,10 +525,18 @@ class QLearningController:
                     if self._high_stress_count >= self._high_stress_needed:
                         self._high_stress_count = 0
                         self._ceiling_hold_count = 0
-                        print(f"[QLearning] Stress soutenu ({self._high_stress_needed} fenêtres, s={sigma:.2f}) → ALLEGER.")
+                        print(
+                            f"[QLearning] Stress soutenu "
+                            f"({self._high_stress_needed} fenetres, "
+                            f"s={sigma:.2f}) -> ALLEGER."
+                        )
                     else:
                         action = 1  # Pas encore — forcer maintenir
-                        print(f"[QLearning] Spike stress à diff max (s={sigma:.2f}, {self._high_stress_count}/{self._high_stress_needed}) → MAINTENIR.")
+                        print(
+                            f"[QLearning] Spike stress a diff max "
+                            f"(s={sigma:.2f}, {self._high_stress_count}/"
+                            f"{self._high_stress_needed}) -> MAINTENIR."
+                        )
             else:
                 self._high_stress_count = 0  # Reset si pas d'intention d'alléger
 
@@ -521,7 +548,10 @@ class QLearningController:
                     action = 0
                     self._ceiling_hold_count = 0
                     self._high_stress_count = 0
-                    print(f"[QLearning] Anti-Ceiling-Lock déclenché (s={sigma:.2f}).")
+                    print(
+                        f"[QLearning] Anti-Ceiling-Lock declenche "
+                        f"(s={sigma:.2f})."
+                    )
             else:
                 self._ceiling_hold_count = 0
         else:
