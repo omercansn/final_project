@@ -43,7 +43,9 @@ public class HUDPddaPanel : MonoBehaviour
         float yPos = -8f;
         float lineH = 18f;
 
-        Text header = CreateTextElement(container.transform, "Header", "PDDA MONITOR", 13, accentColor, TextAnchor.MiddleCenter);
+        Text header = CreateTextElement(container.transform, "Header",
+            LocalizationManager.Get("pdda.title"), 13, accentColor, TextAnchor.MiddleCenter);
+        LocalizationManager.OnLanguageChanged += () => { if (header != null) header.text = LocalizationManager.Get("pdda.title"); };
         SetAnchored(header, 0, yPos, panelWidth, lineH + 2);
         yPos -= lineH + 4;
 
@@ -113,14 +115,15 @@ public class HUDPddaPanel : MonoBehaviour
         }
 
         // Recuperer la metadata du backend DDA
-        string metaInfo = "Waitting for backend...";
+        string metaInfo = LocalizationManager.Get("pdda.waiting");
         var meta = PddaApiClient.LastMeta;
         if (meta != null)
         {
             bool isCalib = meta.controller == "calibration";
-            metaInfo = $"Q-State: {meta.state_idx} | Diff_Idx: {meta.diff_idx}\n" +
-                       $"Rew: {meta.reward:F2} | Act: {meta.action}\n" +
-                       $"B-Sigma: {meta.sigma:F3} | Mode: " + (isCalib ? "CALIB" : meta.controller);
+            string modeLabel = isCalib ? LocalizationManager.Get("pdda.calib") : meta.controller;
+            metaInfo = $"{LocalizationManager.Get("pdda.qstate")}: {meta.state_idx} | {LocalizationManager.Get("pdda.diffidx")}: {meta.diff_idx}\n" +
+                       $"{LocalizationManager.Get("pdda.reward")}: {meta.reward:F2} | {LocalizationManager.Get("pdda.action")}: {meta.action}\n" +
+                       $"{LocalizationManager.Get("pdda.bsigma")}: {meta.sigma:F3} | {LocalizationManager.Get("pdda.mode")}: {modeLabel}";
         }
 
         // Stress instantané basé sur la fenêtre glissante
@@ -130,20 +133,21 @@ public class HUDPddaPanel : MonoBehaviour
                     + 0.285f * Mathf.Min(1f, ttk / 8f)
                     + 0.215f * Mathf.Max(0f, 1f - acc);
 
-        string zone;
+        string zoneKey;
         Color zoneColor;
-        if (sigma > 0.80f)      { zone = "CRITIQUE"; zoneColor = dangerColor; }
-        else if (sigma > 0.65f) { zone = "ELEVE";    zoneColor = dangerColor; }
-        else if (sigma > 0.35f) { zone = "NEUTRE";   zoneColor = accentColor; }
-        else                    { zone = "FAIBLE";   zoneColor = warningColor; }
+        if (sigma > 0.80f)      { zoneKey = "stress.zone.critical"; zoneColor = dangerColor; }
+        else if (sigma > 0.65f) { zoneKey = "stress.zone.high";     zoneColor = dangerColor; }
+        else if (sigma > 0.35f) { zoneKey = "stress.zone.neutral";  zoneColor = accentColor; }
+        else                    { zoneKey = "stress.zone.low";      zoneColor = warningColor; }
+        string zone = LocalizationManager.Get(zoneKey);
 
-        pddaBodyText.text = $"Acc: {acc:F2} | Dmg: {dmg:F0} | TTK: {ttk:F1}s\n" +
-                            $"Spawn: {spawnInt:F1}s | Enemies: {enemies} | Fronts: {fronts}\n" +
+        pddaBodyText.text = $"{LocalizationManager.Get("pdda.acc")}: {acc:F2} | {LocalizationManager.Get("pdda.dmg")}: {dmg:F0} | {LocalizationManager.Get("pdda.ttk")}: {ttk:F1}s\n" +
+                            $"{LocalizationManager.Get("pdda.spawn")}: {spawnInt:F1}s | {LocalizationManager.Get("pdda.enemies")}: {enemies} | {LocalizationManager.Get("pdda.fronts")}: {fronts}\n" +
                             $"---\n{metaInfo}";
 
         if (stressLabelText != null)
         {
-            stressLabelText.text = $"STRESS: {sigma:F3}  [{zone}]";
+            stressLabelText.text = $"{LocalizationManager.Get("pdda.stress.prefix")}: {sigma:F3}  [{zone}]";
             stressLabelText.color = zoneColor;
         }
 

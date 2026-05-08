@@ -65,6 +65,8 @@ public class HitMarkerEffect : MonoBehaviour
         if (_root == null) return;
         if (_active != null) StopCoroutine(_active);
         _active = StartCoroutine(FlashCo(kill));
+        // SFX feedback : "hit" pour un impact, "kill" pour une mort d'ennemi.
+        AudioManager.Play(kill ? "kill" : "hit");
     }
 
     private IEnumerator FlashCo(bool kill)

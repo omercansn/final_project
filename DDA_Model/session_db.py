@@ -386,6 +386,22 @@ class SessionDB:
         self.conn.commit()
         return cursor.lastrowid
 
+    def attach_device_to_player(self, player_id: int, device_id: str) -> None:
+        """Lier (a posteriori) un device_id a un joueur existant.
+
+        Utilise le cas ou le joueur a d'abord ete identifie par son visage et
+        ne possedait pas encore de device_id en base : on lui colle l'ID
+        navigateur courant pour que les prochaines sessions le retrouvent
+        directement par device_id (chemin rapide, sans camera).
+        """
+        if not device_id:
+            return
+        self.conn.execute(
+            "UPDATE players SET device_id = ? WHERE id = ?",
+            (device_id, player_id),
+        )
+        self.conn.commit()
+
     def update_player_nickname(self, player_id: int, name: str) -> None:
         """Rename an existing player while preserving their identity."""
         if not name:

@@ -36,7 +36,9 @@ public class HUDQuitButton : MonoBehaviour
         GameObject txtObj = new GameObject("QuitLabel", typeof(RectTransform));
         txtObj.transform.SetParent(btnObj.transform, false);
         Text btnText = txtObj.AddComponent<Text>();
-        btnText.text = "ESC  MENU";
+        btnText.text = LocalizationManager.Get("hud.escmenu");
+        // Rebuild label on language change.
+        LocalizationManager.OnLanguageChanged += () => { if (btnText != null) btnText.text = LocalizationManager.Get("hud.escmenu"); };
         btnText.font = Font.CreateDynamicFontFromOSFont("Consolas", 12);
         btnText.fontSize = 12;
         btnText.color = new Color(1f, 0.4f, 0.35f, 0.8f);

@@ -69,15 +69,16 @@ public class CalibrationSceneManager : MonoBehaviour
 
         // Title
         AddLabel(canvasObj.transform, "CalibrationTitle",
-            "Calibration en cours...", 36, Color.white, new Vector2(0, 120), new Vector2(700, 60));
+            LocalizationManager.Get("calib.title"), 36, Color.white,
+            new Vector2(0, 120), new Vector2(700, 60));
 
         // Instruction line
         AddLabel(canvasObj.transform, "Instruction",
-            "Regardez la caméra — le système enregistre votre profil facial.", 20,
+            LocalizationManager.Get("calib.instr1"), 20,
             new Color(0.8f, 0.8f, 0.8f), new Vector2(0, 40), new Vector2(800, 40));
 
         AddLabel(canvasObj.transform, "Instruction2",
-            "Ne vous éloignez pas et gardez un éclairage stable.", 18,
+            LocalizationManager.Get("calib.instr2"), 18,
             new Color(0.65f, 0.65f, 0.65f), new Vector2(0, -5), new Vector2(800, 35));
 
         // Countdown number
@@ -94,7 +95,7 @@ public class CalibrationSceneManager : MonoBehaviour
 
         // Footer hint
         AddLabel(canvasObj.transform, "Footer",
-            "Le jeu démarrera automatiquement à la fin du compte à rebours.", 14,
+            LocalizationManager.Get("calib.footer"), 14,
             new Color(0.5f, 0.5f, 0.5f), new Vector2(0, -200), new Vector2(800, 30));
     }
 

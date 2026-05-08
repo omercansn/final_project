@@ -99,9 +99,30 @@ logger = DataLogger()                  # Journaliseur JSONL en ajout seul
 session_db = SessionDB()               # Base de données SQLite des sessions
 _current_session_id: int | None = None # ID de la session en cours
 
-# --- Variables de Calibration ---
-_calibration_active: bool = False
-_calibration_end_time: float = 0.0
+# --- Calibration par session ---
+# Anciennement deux globales (_calibration_active / _calibration_end_time) qui
+# faisaient basculer TOUS les joueurs en mode "calibration" dès qu'un nouveau
+# joueur s'inscrivait. Symptôme : un joueur déjà enregistré voyait son
+# contrôleur passer de "q-tabular" à "calibration" pendant 60 s parce qu'un
+# ami fraîchement inscrit avait déclenché la calibration sur le même serveur.
+#
+# On stocke désormais l'instant de fin de calibration par session_id : seules
+# les sessions dont la clé est présente (et non expirée) sont en calibration.
+_calibration_until: dict[int, float] = {}
+
+
+def _is_session_calibrating(session_id: int | None) -> bool:
+    """Retourne True si la session indiquée est encore en phase de calibration."""
+    if session_id is None:
+        return False
+    end_ts = _calibration_until.get(session_id)
+    if end_ts is None:
+        return False
+    if _time_mod.time() >= end_ts:
+        # Calibration terminée : on nettoie pour éviter d'accumuler des entrées.
+        _calibration_until.pop(session_id, None)
+        return False
+    return True
 
 # --- Sélection du contrôleur actif ---
 
@@ -274,24 +295,43 @@ def start_session(
     is_restart: bool = False,
     nickname: str | None = None,
     device_id: str | None = None,
+    force_new: bool = False,
 ) -> dict:
     """
     Initialiser une nouvelle session de jeu.
-    Tente de reconnaître le joueur via la caméra et ajuste la difficulté initiale.
-    
-    Si is_restart=True (mort du joueur), une nouvelle session est créée
-    mais la difficulté n'est PAS réinitialisée — le signal "keep" est
-    renvoyé pour que Unity conserve les paramètres statiques courants.
+
+    Identification hybride (priorite : restart > device_id > visage > nickname) :
+
+    1. is_restart       : on conserve l'identite de la session precedente (le
+                          joueur vient de mourir et de respawner).
+    2. force_new        : le joueur a clique sur "Demarrer comme nouveau joueur"
+                          dans le menu, on saute toutes les recherches.
+    3. device_id        : cle primaire stable (UUID navigateur ou PlayerPrefs).
+                          Si trouve, c'est lui — chemin rapide, sans camera.
+                          Le visage sert eventuellement a enrichir
+                          l'embedding plus tard (mais ne re-decide pas
+                          l'identite).
+    4. visage           : si camera active et device_id absent ou inconnu,
+                          tentative de match par embedding facial. Si match,
+                          on attache le device_id courant a ce joueur (merge
+                          a posteriori) pour que les prochaines sessions
+                          tombent sur le chemin rapide.
+    5. nickname         : derniere chance, lookup par pseudonyme.
+    6. Sinon            : creation d'un nouveau joueur (calibration declenchee).
+
+    L'identite resolue alimente avg_stress -> initial_difficulty exactement
+    comme avant : un bon joueur historique garde son spawn rapide / 8 ennemis.
     """
     _check_origin(request)
 
-    global _current_session_id, _calibration_active, _calibration_end_time
+    global _current_session_id
     import time
 
-    player_id = None
+    player_id: int | None = None
     player_name = "Inconnu"
     is_new = False
 
+    # ── 1. RESTART ──────────────────────────────────────────────
     # On a restart (player died and respawned), the previous session's
     # player_id is by definition the same person — there's no need to redo
     # face identification, which often fails because the player isn't yet
@@ -302,7 +342,6 @@ def start_session(
         for prev in last:
             if prev.get("player_id") is not None:
                 player_id = prev["player_id"]
-                # Look up the player name from the players table
                 for p in session_db.get_all_players():
                     if p["id"] == player_id:
                         player_name = p["name"]
@@ -310,16 +349,38 @@ def start_session(
                 print(f"[PDDA] Restart : reprise de l'identité {player_name} (id={player_id})")
                 break
 
-    # If we couldn't recover an identity from the restart shortcut, fall back
-    # to the normal identification path.
-    if player_id is None:
+    # ── 2. FORCE_NEW (override "je suis un nouveau joueur") ─────
+    # Tout court-circuite : pas de lookup, on cree une fiche neuve. Si la
+    # camera est active on demarre le tour de calibration faciale.
+    elif force_new:
+        from emotion_analyzer import identify_player_blocking
         if _emotion_active:
-            from emotion_analyzer import identify_player_blocking
-            player_id, player_name, is_new = identify_player_blocking(session_db, nickname=nickname)
-        elif device_id:
-            # Primary identity model: a stable browser-side UUID. Nickname is
-            # treated as a display name only — the same device keeps its row
-            # even after the player renames themselves.
+            # On force la creation : identify_player_blocking cree une nouvelle
+            # fiche si la signature ne correspond a aucune existante. Pour
+            # garantir la creation meme s'il y a un match faible, on enregistre
+            # directement avec un nom genere.
+            effective_name = (nickname or "").strip() or f"Player_{int(_time_mod.time())}"
+            # Tenter de capturer une signature pour la nouvelle fiche.
+            from emotion_analyzer import emotion_state as _es
+            signature = _es.get_latest_signature() or []
+            player_id = session_db.save_player(effective_name, list(signature))
+            if device_id:
+                session_db.attach_device_to_player(player_id, device_id)
+            player_name = effective_name
+        else:
+            effective_name = (nickname or "").strip() or f"Player_{int(_time_mod.time())}"
+            if device_id:
+                player_id = session_db.save_player_with_device(effective_name, device_id)
+            else:
+                player_id = session_db.save_player(effective_name, [])
+            player_name = effective_name
+        is_new = True
+        print(f"[PDDA] force_new : nouveau profil cree -> {player_name} (id={player_id})")
+
+    # ── 3-6. CHEMIN NORMAL ─────────────────────────────────────
+    if player_id is None:
+        # 3. Lookup par device_id en premier (cle primaire stable).
+        if device_id:
             existing = session_db.find_player_by_device_id(device_id)
             if existing is not None:
                 player_id = existing["id"]
@@ -331,45 +392,57 @@ def start_session(
                     print(f"[PDDA] Pseudonyme mis à jour : id={player_id} → {player_name}")
                 else:
                     print(f"[PDDA] Joueur reconnu par device_id : {player_name} (id={player_id})")
-            else:
-                effective_name = (nickname or "").strip() or f"Player_{int(_time_mod.time())}"
-                player_id = session_db.save_player_with_device(effective_name, device_id)
-                player_name = effective_name
-                is_new = True
-                print(f"[PDDA] Nouveau device enregistré : {player_name} (id={player_id})")
-        elif nickname:
-            # No device_id (e.g. Editor build, plugin missing): fall back to the
-            # name-based lookup so behaviour stays consistent for older clients.
+
+        # 4. Pas trouve par device : tentative camera (si active).
+        if player_id is None and _emotion_active:
+            from emotion_analyzer import identify_player_blocking
+            face_id, face_name, face_is_new = identify_player_blocking(session_db, nickname=nickname)
+            if face_id is not None:
+                player_id = face_id
+                player_name = face_name
+                is_new = face_is_new
+                # Merge : si le visage a matche un joueur connu et que ce
+                # joueur n'avait pas encore de device_id, on le lie au device
+                # courant pour que la prochaine session tombe sur le chemin rapide.
+                if not face_is_new and device_id:
+                    existing_player = session_db.find_player_by_device_id(device_id)
+                    if existing_player is None:
+                        session_db.attach_device_to_player(player_id, device_id)
+                        print(f"[PDDA] Merge : device_id rattache a id={player_id} ({player_name})")
+
+        # 5. Pas de camera, pas de match device : fallback nickname.
+        if player_id is None and nickname:
             existing = session_db.find_player_by_name(nickname)
             if existing is not None:
                 player_id = existing["id"]
                 player_name = existing["name"]
                 is_new = False
+                if device_id:
+                    session_db.attach_device_to_player(player_id, device_id)
                 print(f"[PDDA] Joueur reconnu par nickname : {player_name} (id={player_id})")
-            else:
-                player_id = session_db.save_player(nickname, [])
-                player_name = nickname
-                is_new = True
-                print(f"[PDDA] Nouveau nickname enregistré : {player_name} (id={player_id})")
-        else:
-            # No camera, no nickname, no device id: treat as new player if the
-            # DB has no sessions yet so calibration runs at least once.
-            existing = session_db.get_last_sessions(1)
-            if not existing:
-                is_new = True
-                player_name = "Player_1"
-                print("[PDDA] Base de données vide détectée — calibration déclenchée.")
 
-    # Déclencher la calibration pour 1 minute (60 sec)
-    if is_new and not is_restart:
-        _calibration_active = True
-        _calibration_end_time = time.time() + 60.0
-        print(f"[PDDA] Nouveau joueur détecté ({player_name}). Calibration de 60s activée.")
-    else:
-        _calibration_active = False
+        # 6. Tout a echoue : creation neuve.
+        if player_id is None:
+            effective_name = (nickname or "").strip() or f"Player_{int(_time_mod.time())}"
+            if device_id:
+                player_id = session_db.save_player_with_device(effective_name, device_id)
+            else:
+                player_id = session_db.save_player(effective_name, [])
+            player_name = effective_name
+            is_new = True
+            print(f"[PDDA] Nouveau joueur enregistre : {player_name} (id={player_id})")
 
     # Créer la session en BDD
     _current_session_id = session_db.start_session(camera_on=_emotion_active, player_id=player_id)
+
+    # Déclencher la calibration UNIQUEMENT pour la session courante (et seulement
+    # si c'est un nouveau joueur). Avant on flippait un global → toutes les
+    # sessions en cours basculaient en "calibration" en même temps.
+    session_calibrating = False
+    if is_new and not is_restart:
+        _calibration_until[_current_session_id] = time.time() + 60.0
+        session_calibrating = True
+        print(f"[PDDA] Nouveau joueur détecté ({player_name}). Calibration de 60s activée pour session #{_current_session_id}.")
     
     # Mint a per-session token: the client uses this for every subsequent
     # call instead of a static API key, so nothing sensitive is baked into
@@ -385,7 +458,7 @@ def start_session(
             "session_token": session_token,
             "player": {"id": player_id, "name": player_name},
             "initial_difficulty": None,  # Signal : ne rien changer
-            "calibrating": _calibration_active
+            "calibrating": session_calibrating
         }
     
     # --- Premier lancement : calculer la difficulté initiale ---
@@ -414,7 +487,7 @@ def start_session(
         "session_token": session_token,
         "player": {"id": player_id, "name": player_name},
         "initial_difficulty": diff,
-        "calibrating": _calibration_active
+        "calibrating": session_calibrating
     }
 
 
@@ -430,6 +503,8 @@ def end_session(payload: dict | None = None) -> dict:
         return {"status": "noop", "reason": "no active session"}
     sid = _current_session_id
     session_db.end_session(sid)
+    # Si la session était en calibration, on libère l'entrée associée.
+    _calibration_until.pop(sid, None)
     _current_session_id = None
     return {"status": "ok", "session_id": sid}
 
@@ -455,8 +530,8 @@ def nasa_tlx(payload: dict) -> dict:
     return {"status": "ok", "session_id": sid}
 
 
-@app.post("/decide", response_model=DecideResponse, dependencies=_auth)
-def decide(payload: DecideRequest) -> DecideResponse:
+@app.post("/decide", response_model=DecideResponse)
+def decide(payload: DecideRequest, session_id: int = Depends(get_session_token)) -> DecideResponse:
     """
     Point d'entrée principal de la boucle de décision PDDA.
 
@@ -464,34 +539,34 @@ def decide(payload: DecideRequest) -> DecideResponse:
     courants, calcule les nouveaux paramètres via le contrôleur actif,
     journalise l'événement et retourne la décision à Unity.
     """
-    global _current_session_id, _calibration_active, _calibration_end_time
-    import time
+    global _current_session_id
 
     # Démarrer une nouvelle session si nécessaire (fallback si /start_session n'a pas été appelé)
     if _current_session_id is None:
         _current_session_id = session_db.start_session(camera_on=_emotion_active)
-        
-    # --- Mode Calibration ---
-    if _calibration_active:
-        if time.time() < _calibration_end_time:
-            print(f"[PDDA] En Calibration ({int(_calibration_end_time - time.time())}s restantes) - Difficulté maintenue...")
-            # Return current difficulty without changes (or enforce Medium)
-            return DecideResponse(
-                window_id=payload.window_id,
-                decision=DecisionModel(
-                    spawn_interval=payload.current_difficulty.spawn_interval,
-                    max_active_enemies=payload.current_difficulty.max_active_enemies,
-                    active_spawn_points=payload.current_difficulty.active_spawn_points
-                ),
-                meta=MetaModel(
-                    controller="calibration",
-                    sigma=0.5,
-                    action="maintenir"
-                )
+
+    # --- Mode Calibration (par session) ---
+    # Auparavant on lisait un flag global, ce qui faisait basculer tous les
+    # joueurs en "calibration" dès qu'un nouveau joueur s'inscrivait. La
+    # calibration est désormais scoped par session_id et n'affecte que
+    # le joueur qui vient d'être enregistré.
+    if _is_session_calibrating(session_id):
+        end_ts = _calibration_until.get(session_id, 0.0)
+        remaining = max(0, int(end_ts - _time_mod.time()))
+        print(f"[PDDA] Session #{session_id} en calibration ({remaining}s restantes) — difficulté maintenue.")
+        return DecideResponse(
+            window_id=payload.window_id,
+            decision=DecisionModel(
+                spawn_interval=payload.current_difficulty.spawn_interval,
+                max_active_enemies=payload.current_difficulty.max_active_enemies,
+                active_spawn_points=payload.current_difficulty.active_spawn_points
+            ),
+            meta=MetaModel(
+                controller="calibration",
+                sigma=0.5,
+                action="maintenir"
             )
-        else:
-            print("[PDDA] Fin de la Calibration. Le DDA prend le relais.")
-            _calibration_active = False
+        )
 
     # --- Gestion des morts répétées (Survival Time < 4.5s sur une fenêtre de 5.0s) ---
     if payload.state.survival_time < 4.5:

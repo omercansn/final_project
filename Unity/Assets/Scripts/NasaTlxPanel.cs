@@ -23,20 +23,22 @@ public class NasaTlxPanel : MonoBehaviour
 
     private struct Item
     {
-        public string Key;
-        public string Label;
-        public string LeftAnchor;
-        public string RightAnchor;
+        public string Key;       // payload key sent to backend
+        public string LabelKey;  // localization key for the question
+        public string LeftKey;   // localization key for low-anchor
+        public string RightKey;  // localization key for high-anchor
     }
 
+    // Items use loc keys; actual strings are resolved at BuildUI() time so the
+    // panel respects the active language.
     private static readonly Item[] _items = new Item[]
     {
-        new Item { Key = "mental_demand",   Label = "Charge mentale",        LeftAnchor = "Faible", RightAnchor = "Eleve" },
-        new Item { Key = "physical_demand", Label = "Charge physique",       LeftAnchor = "Faible", RightAnchor = "Eleve" },
-        new Item { Key = "temporal_demand", Label = "Pression temporelle",   LeftAnchor = "Faible", RightAnchor = "Eleve" },
-        new Item { Key = "performance",     Label = "Performance ressentie", LeftAnchor = "Bonne",  RightAnchor = "Mauvaise" },
-        new Item { Key = "effort",          Label = "Effort",                LeftAnchor = "Faible", RightAnchor = "Eleve" },
-        new Item { Key = "frustration",     Label = "Frustration",           LeftAnchor = "Faible", RightAnchor = "Eleve" },
+        new Item { Key = "mental_demand",   LabelKey = "tlx.mental",      LeftKey = "tlx.anchor.low",  RightKey = "tlx.anchor.high" },
+        new Item { Key = "physical_demand", LabelKey = "tlx.physical",    LeftKey = "tlx.anchor.low",  RightKey = "tlx.anchor.high" },
+        new Item { Key = "temporal_demand", LabelKey = "tlx.temporal",    LeftKey = "tlx.anchor.low",  RightKey = "tlx.anchor.high" },
+        new Item { Key = "performance",     LabelKey = "tlx.performance", LeftKey = "tlx.anchor.good", RightKey = "tlx.anchor.bad"  },
+        new Item { Key = "effort",          LabelKey = "tlx.effort",      LeftKey = "tlx.anchor.low",  RightKey = "tlx.anchor.high" },
+        new Item { Key = "frustration",     LabelKey = "tlx.frustration", LeftKey = "tlx.anchor.low",  RightKey = "tlx.anchor.high" },
     };
 
     private readonly Dictionary<string, Slider> _sliders = new Dictionary<string, Slider>();
@@ -154,11 +156,11 @@ public class NasaTlxPanel : MonoBehaviour
         cardOutline.effectDistance = new Vector2(1, 1);
 
         // Header
-        AddText(card.transform, "Title", "Questionnaire NASA-TLX",
+        AddText(card.transform, "Title", LocalizationManager.Get("tlx.title"),
             26, Color.white, new Vector2(0, CARD_H / 2f - 32f), new Vector2(640, 36),
             TextAnchor.MiddleCenter, FontStyle.Bold);
         AddText(card.transform, "Subtitle",
-            "Comment avez-vous ressenti cette session ? (0 = faible, 100 = eleve)",
+            LocalizationManager.Get("tlx.subtitle"),
             14, new Color(0.72f, 0.72f, 0.72f), new Vector2(0, CARD_H / 2f - 60f),
             new Vector2(640, 22), TextAnchor.MiddleCenter, FontStyle.Italic);
 
@@ -174,7 +176,7 @@ public class NasaTlxPanel : MonoBehaviour
         for (int i = 0; i < _items.Length; i++)
         {
             float y = topY - i * rowH;
-            AddText(card.transform, $"Lbl{i}", _items[i].Label,
+            AddText(card.transform, $"Lbl{i}", LocalizationManager.Get(_items[i].LabelKey),
                 15, Color.white, new Vector2(labelX, y), new Vector2(250, 22),
                 TextAnchor.MiddleLeft, FontStyle.Normal);
 
@@ -182,11 +184,11 @@ public class NasaTlxPanel : MonoBehaviour
                 new Vector2(sliderX, y), new Vector2(sliderW, 18));
             _sliders[_items[i].Key] = slider;
 
-            AddText(card.transform, $"L{i}", _items[i].LeftAnchor,
+            AddText(card.transform, $"L{i}", LocalizationManager.Get(_items[i].LeftKey),
                 11, new Color(0.55f, 0.55f, 0.55f),
                 new Vector2(sliderX - sliderW / 2f + 20, y - 20),
                 new Vector2(80, 14), TextAnchor.MiddleLeft, FontStyle.Italic);
-            AddText(card.transform, $"R{i}", _items[i].RightAnchor,
+            AddText(card.transform, $"R{i}", LocalizationManager.Get(_items[i].RightKey),
                 11, new Color(0.55f, 0.55f, 0.55f),
                 new Vector2(sliderX + sliderW / 2f - 20, y - 20),
                 new Vector2(80, 14), TextAnchor.MiddleRight, FontStyle.Italic);
@@ -199,11 +201,11 @@ public class NasaTlxPanel : MonoBehaviour
 
         // Buttons (always inside card bottom, well above the edge)
         float btnY = -CARD_H / 2f + 45f;
-        Button submitBtn = AddButton(card.transform, "SubmitBtn", "Envoyer",
+        Button submitBtn = AddButton(card.transform, "SubmitBtn", LocalizationManager.Get("tlx.submit"),
             new Vector2(-90, btnY), new Vector2(160, 42), new Color(0.20f, 0.50f, 0.30f, 1f));
         submitBtn.onClick.AddListener(Submit);
 
-        Button skipBtn = AddButton(card.transform, "SkipBtn", "Passer (ESC)",
+        Button skipBtn = AddButton(card.transform, "SkipBtn", LocalizationManager.Get("tlx.skip"),
             new Vector2(90, btnY), new Vector2(160, 42), new Color(0.32f, 0.32f, 0.32f, 1f));
         skipBtn.onClick.AddListener(Skip);
     }

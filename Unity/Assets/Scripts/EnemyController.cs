@@ -163,6 +163,8 @@ public class EnemyController : MonoBehaviour
         // Calculer le Time To Kill pour la télémétrie PDDA
         float timeToKill = Time.time - timeSpawned;
         GameplayTelemetryCollector.ReportEnemyKilled(timeToKill);
+        // (Le SFX "kill" est joué via HitMarkerEffect, abonné à OnEnemyDied —
+        // pas besoin de le déclencher ici pour éviter les doublons.)
 
         // Notifier le gestionnaire d'apparition
         OnEnemyDied?.Invoke();

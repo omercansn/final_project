@@ -31,14 +31,44 @@ public class PddaApiClient : MonoBehaviour
     [DllImport("__Internal")] private static extern string PddaGetDeviceId();
 #endif
 
+    // Cle PlayerPrefs : UUID stable specifique au profil joueur (pas a la
+    // machine). On l'utilise comme device_id principal cote serveur. Avantage
+    // par rapport a SystemInfo.deviceUniqueIdentifier : le joueur peut le
+    // regenerer (bouton "Demarrer comme nouveau joueur") quand la meme
+    // machine est partagee entre plusieurs personnes.
+    private const string DeviceUuidPrefKey = "DeviceUuid";
+    private const string ForceNewPrefKey   = "ForceNewPlayer";
+
+    /// <summary>Generer un nouvel UUID stocke dans PlayerPrefs et le renvoyer.</summary>
+    public static string RegenerateDeviceId()
+    {
+        string fresh = System.Guid.NewGuid().ToString();
+        PlayerPrefs.SetString(DeviceUuidPrefKey, fresh);
+        PlayerPrefs.Save();
+        DeviceId = fresh;
+        return fresh;
+    }
+
     private static string ResolveDeviceId()
     {
+        // 1. UUID dedie au profil, persiste cote client.
+        string stored = PlayerPrefs.GetString(DeviceUuidPrefKey, "");
+        if (!string.IsNullOrEmpty(stored)) return stored;
+
+        // 2. Premiere fois : on derive une seed depuis le navigateur ou la
+        //    machine puis on persiste pour que la prochaine session retombe
+        //    sur la meme cle.
 #if UNITY_WEBGL && !UNITY_EDITOR
-        try { return PddaGetDeviceId(); }
-        catch { return SystemInfo.deviceUniqueIdentifier; }
+        string seed;
+        try { seed = PddaGetDeviceId(); }
+        catch { seed = SystemInfo.deviceUniqueIdentifier; }
 #else
-        return SystemInfo.deviceUniqueIdentifier;
+        string seed = SystemInfo.deviceUniqueIdentifier;
 #endif
+        if (string.IsNullOrEmpty(seed)) seed = System.Guid.NewGuid().ToString();
+        PlayerPrefs.SetString(DeviceUuidPrefKey, seed);
+        PlayerPrefs.Save();
+        return seed;
     }
 
     [Header("Références")]
@@ -128,6 +158,19 @@ public class PddaApiClient : MonoBehaviour
             string nickname = PlayerPrefs.GetString("TempNickname", "");
             if (!string.IsNullOrEmpty(nickname))
                 query.Add($"nickname={UnityWebRequest.EscapeURL(nickname)}");
+
+            // "Demarrer comme nouveau joueur" : le menu pose ce flag avant
+            // de charger la scene. On regenere localement le device_id pour
+            // qu'aucun lookup ne tombe sur l'ancienne fiche, puis on demande
+            // au serveur de creer une nouvelle fiche meme si la camera matche.
+            if (PlayerPrefs.GetInt(ForceNewPrefKey, 0) == 1)
+            {
+                RegenerateDeviceId();
+                query.Add("force_new=true");
+                PlayerPrefs.SetInt(ForceNewPrefKey, 0); // one-shot
+                PlayerPrefs.Save();
+                Debug.Log("[PDDA] force_new : nouvel UUID local + creation forcee cote serveur.");
+            }
         }
         if (!string.IsNullOrEmpty(DeviceId))
             query.Add($"device_id={UnityWebRequest.EscapeURL(DeviceId)}");

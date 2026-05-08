@@ -39,13 +39,16 @@ public class MainMenuManager : MonoBehaviour
     private Text _consentText;
     private GameObject _buttonContainer;
     private Button _btnPlay;
+    private Button _btnHowTo;
     private Button _btnQuit;
+    private GameObject _howToOverlay;
     
     // ─── Toggles Paramètres DDA ───
     private Toggle _tglCamera;
     private Toggle _tglAccuracy;
     private Toggle _tglDamage;
     private Toggle _tglTTK;
+    private Toggle _tglNewPlayer;
     private InputField _inputNickname;
     
     private bool _isLoading = false;
@@ -70,12 +73,31 @@ public class MainMenuManager : MonoBehaviour
 
         BuildMenu();
 
+        // Reconstruire l'UI quand la langue change (sélecteur en haut à droite).
+        LocalizationManager.OnLanguageChanged += RebuildMenu;
+
         // Vérifier le PddaServerLauncher
         if (PddaServerLauncher.Instance == null)
         {
             GameObject launcherObj = new GameObject("PddaServerLauncher");
             launcherObj.AddComponent<PddaServerLauncher>();
         }
+    }
+
+    private void OnDestroy()
+    {
+        LocalizationManager.OnLanguageChanged -= RebuildMenu;
+    }
+
+    /// <summary>
+    /// Reconstruit toute la hiérarchie du menu après un changement de langue.
+    /// Plus simple que de garder une référence sur chaque Text : on détruit
+    /// le canvas existant et on relance BuildMenu().
+    /// </summary>
+    private void RebuildMenu()
+    {
+        if (_canvas != null) Destroy(_canvas.gameObject);
+        BuildMenu();
     }
 
     // ─────────────────────────────────────────────
@@ -119,6 +141,64 @@ public class MainMenuManager : MonoBehaviour
 
         // ─── Crédits / Version ───
         BuildFooter(canvasObj.transform);
+
+        // ─── Sélecteur de langue (haut-droite) ───
+        BuildLanguageSwitcher(canvasObj.transform);
+
+        // ─── Overlay « Comment jouer » ───
+        BuildHowToOverlay(canvasObj.transform);
+    }
+
+    // ─── SÉLECTEUR DE LANGUE ───
+
+    private void BuildLanguageSwitcher(Transform parent)
+    {
+        GameObject row = CreateUIObj("LangSwitcher", parent);
+        RectTransform rt = row.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.78f, 0.93f);
+        rt.anchorMax = new Vector2(0.99f, 0.985f);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+
+        BuildLangButton(row.transform, "FR", LocalizationManager.Language.French,  0.00f, 0.30f);
+        BuildLangButton(row.transform, "EN", LocalizationManager.Language.English, 0.35f, 0.65f);
+        BuildLangButton(row.transform, "TR", LocalizationManager.Language.Turkish, 0.70f, 1.00f);
+    }
+
+    private void BuildLangButton(Transform parent, string label, LocalizationManager.Language lang,
+                                 float anchorMinX, float anchorMaxX)
+    {
+        GameObject obj = CreateUIObj("Lang_" + label, parent);
+        RectTransform rt = obj.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(anchorMinX, 0f);
+        rt.anchorMax = new Vector2(anchorMaxX, 1f);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+
+        bool isActive = LocalizationManager.CurrentLanguage == lang;
+        Image bg = obj.AddComponent<Image>();
+        bg.color = isActive
+            ? new Color(_accentColor.r, _accentColor.g, _accentColor.b, 0.25f)
+            : new Color(_panelBg.r, _panelBg.g, _panelBg.b, 0.85f);
+
+        Outline outline = obj.AddComponent<Outline>();
+        outline.effectColor = new Color(_accentColor.r, _accentColor.g, _accentColor.b, isActive ? 0.85f : 0.35f);
+        outline.effectDistance = new Vector2(1, 1);
+
+        Button btn = obj.AddComponent<Button>();
+        btn.onClick.AddListener(() => {
+            AudioManager.Play("ui_click");
+            LocalizationManager.SetLanguage(lang);
+        });
+
+        Text txt = CreateText(obj.transform, "Lbl", label, 14,
+            isActive ? _accentColor : _textColor, TextAnchor.MiddleCenter);
+        txt.fontStyle = FontStyle.Bold;
+        RectTransform trt = txt.GetComponent<RectTransform>();
+        trt.anchorMin = Vector2.zero;
+        trt.anchorMax = Vector2.one;
+        trt.offsetMin = Vector2.zero;
+        trt.offsetMax = Vector2.zero;
     }
 
     // ─── TITRE ───
@@ -126,7 +206,7 @@ public class MainMenuManager : MonoBehaviour
     private void BuildTitle(Transform parent)
     {
         // Titre principal
-        Text title = CreateText(parent, "Title", "FPS ARENA",
+        Text title = CreateText(parent, "Title", LocalizationManager.Get("menu.title"),
             52, _accentColor, TextAnchor.MiddleCenter);
         RectTransform trt = title.GetComponent<RectTransform>();
         trt.anchorMin = new Vector2(0.1f, 0.72f);
@@ -137,7 +217,7 @@ public class MainMenuManager : MonoBehaviour
 
         // Sous-titre
         Text subtitle = CreateText(parent, "Subtitle",
-            "Dynamic Difficulty Adjustment  ·  Q-Learning  ·  Emotion Analysis",
+            LocalizationManager.Get("menu.subtitle"),
             16, _subtitleColor, TextAnchor.MiddleCenter);
         RectTransform srt = subtitle.GetComponent<RectTransform>();
         srt.anchorMin = new Vector2(0.15f, 0.66f);
@@ -188,7 +268,8 @@ public class MainMenuManager : MonoBehaviour
         ntRt.anchorMin = Vector2.zero; ntRt.anchorMax = Vector2.one;
         ntRt.offsetMin = new Vector2(15, 0); ntRt.offsetMax = new Vector2(-15, 0);
         
-        Text nickPlaceholder = CreateText(nickPanel.transform, "NickPlaceholder", "Entrez un Nickname... (Optionnel)", 18, _subtitleColor, TextAnchor.MiddleLeft);
+        Text nickPlaceholder = CreateText(nickPanel.transform, "NickPlaceholder",
+            LocalizationManager.Get("menu.nickname.placeholder"), 18, _subtitleColor, TextAnchor.MiddleLeft);
         RectTransform npRt = nickPlaceholder.GetComponent<RectTransform>();
         npRt.anchorMin = Vector2.zero; npRt.anchorMax = Vector2.one;
         npRt.offsetMin = new Vector2(15, 0); npRt.offsetMax = new Vector2(-15, 0);
@@ -206,28 +287,148 @@ public class MainMenuManager : MonoBehaviour
         tpRt.offsetMax = Vector2.zero;
 
         // Texte d'en-tête pour les paramètres
-        Text paramTitle = CreateText(togglesPanel.transform, "ParamTitle", "ACTIVER LES PARAMÈTRES POUR LE DDA :", 16, _accentColor, TextAnchor.MiddleLeft);
+        Text paramTitle = CreateText(togglesPanel.transform, "ParamTitle",
+            LocalizationManager.Get("menu.dda.title"), 16, _accentColor, TextAnchor.MiddleLeft);
         RectTransform ptRt = paramTitle.GetComponent<RectTransform>();
         ptRt.anchorMin = new Vector2(0f, 0.8f);
         ptRt.anchorMax = new Vector2(1f, 1f);
         ptRt.offsetMin = new Vector2(10, 0);
         ptRt.offsetMax = Vector2.zero;
 
-        // Toggles
-        _tglCamera = CreateToggle(togglesPanel.transform, "TglCamera", "Analyse Faciale (Caméra / Valence)", 0.6f);
-        _tglAccuracy = CreateToggle(togglesPanel.transform, "TglAccuracy", "Précision (Accuracy)", 0.4f);
-        _tglDamage = CreateToggle(togglesPanel.transform, "TglDamage", "Dégâts subis (Damage)", 0.2f);
-        _tglTTK = CreateToggle(togglesPanel.transform, "TglTTK", "Style de jeu (Time-To-Kill)", 0.0f);
+        // Toggles — 5 lignes resserrees dans le panneau (param. + override profil).
+        _tglCamera    = CreateToggle(togglesPanel.transform, "TglCamera",    LocalizationManager.Get("menu.dda.camera"),    0.66f);
+        _tglAccuracy  = CreateToggle(togglesPanel.transform, "TglAccuracy",  LocalizationManager.Get("menu.dda.accuracy"),  0.50f);
+        _tglDamage    = CreateToggle(togglesPanel.transform, "TglDamage",    LocalizationManager.Get("menu.dda.damage"),    0.34f);
+        _tglTTK       = CreateToggle(togglesPanel.transform, "TglTTK",       LocalizationManager.Get("menu.dda.ttk"),       0.18f);
+        _tglNewPlayer = CreateToggle(togglesPanel.transform, "TglNewPlayer", LocalizationManager.Get("menu.newplayer"),     0.02f);
+        // Le profil neuf est rarement coche — par defaut OFF (les autres sont ON).
+        _tglNewPlayer.isOn = false;
 
         // Bouton 1 : Jouer
         _btnPlay = CreateButton(_buttonContainer.transform, "BtnPlay",
-            "▶  JOUER", _accentColor, 0.18f, 0.35f);
+            LocalizationManager.Get("menu.play"), _accentColor, 0.26f, 0.38f);
         _btnPlay.onClick.AddListener(OnPlayClicked);
 
-        // Bouton 2 : Quitter
+        // Bouton 2 : Comment jouer
+        _btnHowTo = CreateButton(_buttonContainer.transform, "BtnHowTo",
+            LocalizationManager.Get("menu.howto"), _accentDim, 0.14f, 0.24f);
+        _btnHowTo.onClick.AddListener(OnHowToClicked);
+
+        // Bouton 3 : Quitter
         _btnQuit = CreateButton(_buttonContainer.transform, "BtnQuit",
-            "✕  QUITTER", _dangerColor, 0.02f, 0.15f);
+            LocalizationManager.Get("menu.quit"), _dangerColor, 0.02f, 0.12f);
         _btnQuit.onClick.AddListener(OnQuit);
+    }
+
+    // ─── HOW-TO-PLAY OVERLAY ───
+
+    private void BuildHowToOverlay(Transform parent)
+    {
+        _howToOverlay = CreateUIObj("HowToOverlay", parent);
+        Image dim = _howToOverlay.AddComponent<Image>();
+        dim.color = new Color(0f, 0f, 0f, 0.85f);
+        RectTransform ort = _howToOverlay.GetComponent<RectTransform>();
+        ort.anchorMin = Vector2.zero;
+        ort.anchorMax = Vector2.one;
+        ort.offsetMin = Vector2.zero;
+        ort.offsetMax = Vector2.zero;
+
+        // Panneau central
+        GameObject panel = CreateUIObj("Panel", _howToOverlay.transform);
+        Image panelImg = panel.AddComponent<Image>();
+        panelImg.color = _panelBg;
+        RectTransform prt = panel.GetComponent<RectTransform>();
+        prt.anchorMin = new Vector2(0.18f, 0.12f);
+        prt.anchorMax = new Vector2(0.82f, 0.88f);
+        prt.offsetMin = Vector2.zero;
+        prt.offsetMax = Vector2.zero;
+
+        Outline panelOutline = panel.AddComponent<Outline>();
+        panelOutline.effectColor = new Color(_accentColor.r, _accentColor.g, _accentColor.b, 0.4f);
+        panelOutline.effectDistance = new Vector2(2, 2);
+
+        // Titre
+        Text title = CreateText(panel.transform, "Title",
+            LocalizationManager.Get("howto.title"),
+            38, _accentColor, TextAnchor.MiddleCenter);
+        title.fontStyle = FontStyle.Bold;
+        RectTransform trt = title.GetComponent<RectTransform>();
+        trt.anchorMin = new Vector2(0.05f, 0.85f);
+        trt.anchorMax = new Vector2(0.95f, 0.96f);
+        trt.offsetMin = Vector2.zero;
+        trt.offsetMax = Vector2.zero;
+
+        // Sous-titre
+        Text sub = CreateText(panel.transform, "Sub",
+            LocalizationManager.Get("howto.subtitle"),
+            15, _subtitleColor, TextAnchor.MiddleCenter);
+        RectTransform srt = sub.GetComponent<RectTransform>();
+        srt.anchorMin = new Vector2(0.05f, 0.79f);
+        srt.anchorMax = new Vector2(0.95f, 0.84f);
+        srt.offsetMin = Vector2.zero;
+        srt.offsetMax = Vector2.zero;
+
+        // Liste de contrôles
+        AddControlRow(panel.transform, "WASD",                                   LocalizationManager.Get("howto.move"),  0.66f);
+        AddControlRow(panel.transform, "MOUSE",                                  LocalizationManager.Get("howto.look"),  0.57f);
+        AddControlRow(panel.transform, LocalizationManager.Get("howto.key.leftclick"), LocalizationManager.Get("howto.fire"),  0.48f);
+        AddControlRow(panel.transform, "SPACE",                                  LocalizationManager.Get("howto.jump"),  0.39f);
+        AddControlRow(panel.transform, "C",                                      LocalizationManager.Get("howto.cam"),   0.30f);
+        AddControlRow(panel.transform, "ESC",                                    LocalizationManager.Get("howto.pause"), 0.21f);
+        AddControlRow(panel.transform, "F3",                                     LocalizationManager.Get("howto.debug"), 0.12f);
+
+        // Bouton Fermer
+        Button btnClose = CreateButton(panel.transform, "BtnClose",
+            LocalizationManager.Get("howto.close"), _accentColor, 0.02f, 0.09f);
+        RectTransform crt = btnClose.GetComponent<RectTransform>();
+        crt.anchorMin = new Vector2(0.32f, 0.02f);
+        crt.anchorMax = new Vector2(0.68f, 0.09f);
+        crt.offsetMin = Vector2.zero;
+        crt.offsetMax = Vector2.zero;
+        btnClose.onClick.AddListener(() => _howToOverlay.SetActive(false));
+
+        _howToOverlay.SetActive(false);
+    }
+
+    private void AddControlRow(Transform parent, string keyLabel, string action, float anchorY)
+    {
+        // Touche (badge à gauche)
+        GameObject keyObj = CreateUIObj("Key_" + keyLabel, parent);
+        Image keyBg = keyObj.AddComponent<Image>();
+        keyBg.color = new Color(_accentColor.r, _accentColor.g, _accentColor.b, 0.12f);
+        Outline keyOutline = keyObj.AddComponent<Outline>();
+        keyOutline.effectColor = new Color(_accentColor.r, _accentColor.g, _accentColor.b, 0.5f);
+        keyOutline.effectDistance = new Vector2(1, 1);
+        RectTransform krt = keyObj.GetComponent<RectTransform>();
+        krt.anchorMin = new Vector2(0.10f, anchorY);
+        krt.anchorMax = new Vector2(0.34f, anchorY + 0.06f);
+        krt.offsetMin = Vector2.zero;
+        krt.offsetMax = Vector2.zero;
+
+        Text keyTxt = CreateText(keyObj.transform, "Lbl", keyLabel,
+            18, _accentColor, TextAnchor.MiddleCenter);
+        keyTxt.fontStyle = FontStyle.Bold;
+        RectTransform ktRt = keyTxt.GetComponent<RectTransform>();
+        ktRt.anchorMin = Vector2.zero;
+        ktRt.anchorMax = Vector2.one;
+        ktRt.offsetMin = Vector2.zero;
+        ktRt.offsetMax = Vector2.zero;
+
+        // Description (à droite)
+        Text desc = CreateText(parent, "Desc_" + keyLabel, action,
+            18, _textColor, TextAnchor.MiddleLeft);
+        RectTransform drt = desc.GetComponent<RectTransform>();
+        drt.anchorMin = new Vector2(0.38f, anchorY);
+        drt.anchorMax = new Vector2(0.92f, anchorY + 0.06f);
+        drt.offsetMin = Vector2.zero;
+        drt.offsetMax = Vector2.zero;
+    }
+
+    private void OnHowToClicked()
+    {
+        if (_howToOverlay == null) return;
+        _howToOverlay.SetActive(true);
+        _howToOverlay.transform.SetAsLastSibling();
     }
 
     // ─── BARRE DE STATUT ───
@@ -249,7 +450,7 @@ public class MainMenuManager : MonoBehaviour
         outline.effectDistance = new Vector2(1, 1);
 
         _statusText = CreateText(statusPanel.transform, "StatusText",
-            "Prêt. Sélectionnez un mode de jeu.",
+            LocalizationManager.Get("menu.status.ready"),
             15, _subtitleColor, TextAnchor.MiddleCenter);
         RectTransform strt = _statusText.GetComponent<RectTransform>();
         strt.anchorMin = Vector2.zero;
@@ -263,8 +464,7 @@ public class MainMenuManager : MonoBehaviour
     private void BuildConsentNotice(Transform parent)
     {
         _consentText = CreateText(parent, "ConsentNotice",
-            "ⓘ  La caméra analyse uniquement les expressions faciales en temps réel.\n" +
-            "    Aucune image n'est enregistrée, stockée ou transmise.",
+            LocalizationManager.Get("menu.consent"),
             12, new Color(0.45f, 0.5f, 0.55f, 0.8f), TextAnchor.MiddleCenter);
         RectTransform crt = _consentText.GetComponent<RectTransform>();
         crt.anchorMin = new Vector2(0.15f, 0.06f);
@@ -278,7 +478,7 @@ public class MainMenuManager : MonoBehaviour
     private void BuildFooter(Transform parent)
     {
         Text footer = CreateText(parent, "Footer",
-            "PDDA v3.0  ·  Bitirme Projesi 2025-2026",
+            LocalizationManager.Get("menu.footer"),
             11, new Color(0.3f, 0.32f, 0.35f, 0.6f), TextAnchor.MiddleCenter);
         RectTransform frt = footer.GetComponent<RectTransform>();
         frt.anchorMin = new Vector2(0.3f, 0.01f);
@@ -308,6 +508,11 @@ public class MainMenuManager : MonoBehaviour
         // Persist camera consent so PddaApiClient knows whether to fire up
         // getUserMedia after /start_session returns its token.
         PlayerPrefs.SetInt("CameraConsent", _tglCamera != null && _tglCamera.isOn ? 1 : 0);
+
+        // "Demarrer comme nouveau joueur" : flag one-shot lu par PddaApiClient
+        // a la prochaine /start_session pour regenerer le device_id local et
+        // forcer la creation cote serveur (force_new=true).
+        PlayerPrefs.SetInt("ForceNewPlayer", _tglNewPlayer != null && _tglNewPlayer.isOn ? 1 : 0);
         PlayerPrefs.Save();
 
         StartGame(_tglCamera.isOn, _tglAccuracy.isOn, _tglDamage.isOn, _tglTTK.isOn);
@@ -331,8 +536,8 @@ public class MainMenuManager : MonoBehaviour
         _isLoading = true;
         SetButtonsInteractable(false);
 
-        string mode = withCamera ? "caméra activée" : "sans caméra";
-        UpdateStatus($"Démarrage du serveur PDDA ({mode})...", _accentColor);
+        string statusKey = withCamera ? "status.starting.cam" : "status.starting.nocam";
+        UpdateStatus(LocalizationManager.Get(statusKey), _accentColor);
 
         PddaServerLauncher launcher = PddaServerLauncher.Instance;
         if (launcher == null)
@@ -357,7 +562,7 @@ public class MainMenuManager : MonoBehaviour
             PddaServerLauncher.Instance.OnServerError -= OnServerStartError;
         }
 
-        UpdateStatus("Serveur prêt ! Chargement de la partie...", _accentColor);
+        UpdateStatus(LocalizationManager.Get("status.ready"), _accentColor);
 
         // Charger la scène de jeu
         StartCoroutine(LoadGameScene());
@@ -371,7 +576,7 @@ public class MainMenuManager : MonoBehaviour
             PddaServerLauncher.Instance.OnServerError -= OnServerStartError;
         }
 
-        UpdateStatus($"Erreur : {error}", _dangerColor);
+        UpdateStatus(LocalizationManager.Format("status.error", error), _dangerColor);
         _isLoading = false;
         SetButtonsInteractable(true);
     }
@@ -398,7 +603,9 @@ public class MainMenuManager : MonoBehaviour
     private void SetButtonsInteractable(bool interactable)
     {
         if (_btnPlay != null) _btnPlay.interactable = interactable;
+        if (_btnHowTo != null) _btnHowTo.interactable = interactable;
         if (_btnQuit != null) _btnQuit.interactable = interactable;
+        if (_tglNewPlayer != null) _tglNewPlayer.interactable = interactable;
         if (_tglCamera != null) _tglCamera.interactable = interactable;
         if (_tglAccuracy != null) _tglAccuracy.interactable = interactable;
         if (_tglDamage != null) _tglDamage.interactable = interactable;
@@ -501,6 +708,7 @@ public class MainMenuManager : MonoBehaviour
 
         // Composant Button avec transition de couleur
         Button btn = btnObj.AddComponent<Button>();
+        btn.onClick.AddListener(() => AudioManager.Play("ui_click"));
         ColorBlock cb = btn.colors;
         cb.normalColor = _panelBg;
         cb.highlightedColor = new Color(borderColor.r, borderColor.g, borderColor.b, 0.15f);

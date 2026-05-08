@@ -24,6 +24,7 @@ public class HUDKillCounter : MonoBehaviour
     private void Start()
     {
         BuildUI();
+        LocalizationManager.OnLanguageChanged += () => _lastShown = -1;
     }
 
     private void Update()
@@ -33,7 +34,7 @@ public class HUDKillCounter : MonoBehaviour
         int kills = tc != null ? tc.SessionKills : 0;
         if (kills != _lastShown)
         {
-            _label.text = $"KILLS  {kills:000}";
+            _label.text = $"{LocalizationManager.Get("hud.kills")}  {kills:000}";
             _lastShown = kills;
         }
     }
@@ -63,7 +64,7 @@ public class HUDKillCounter : MonoBehaviour
         GameObject txt = new GameObject("Label", typeof(RectTransform));
         txt.transform.SetParent(card.transform, false);
         _label = txt.AddComponent<Text>();
-        _label.text = "KILLS  000";
+        _label.text = $"{LocalizationManager.Get("hud.kills")}  000";
         _label.font = Font.CreateDynamicFontFromOSFont("Consolas", 18);
         _label.fontSize = 18;
         _label.alignment = TextAnchor.MiddleCenter;

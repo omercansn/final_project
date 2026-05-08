@@ -93,6 +93,15 @@ public class PlayerHealth : MonoBehaviour
         // Rapporter à la télémétrie PDDA
         GameplayTelemetryCollector.ReportDamageTaken(damageAmount);
 
+        // SFX hurt — atténué pour rester sous la musique panic.
+        AudioManager.Play("player_hurt", 0.8f);
+
+        // Battement de cœur si on tombe sous le seuil critique (≤ 25 PV).
+        if (currentHealth > 0f && currentHealth <= 25f)
+        {
+            AudioManager.Play("heartbeat", 0.7f);
+        }
+
         // Déclencher l'événement de mise à jour de l'interface
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
 
@@ -116,7 +125,10 @@ public class PlayerHealth : MonoBehaviour
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
 
         Debug.Log("Le joueur est mort !");
-        
+
+        // SFX mort
+        AudioManager.Play("player_death");
+
         // Mettre à jour le statut de vie dans la télémétrie
         GameplayTelemetryCollector.ReportPlayerAlive(false);
 

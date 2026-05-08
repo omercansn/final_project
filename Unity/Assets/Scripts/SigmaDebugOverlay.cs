@@ -63,9 +63,9 @@ public class SigmaDebugOverlay : MonoBehaviour
         string zone = "-";
         if (meta != null)
         {
-            if (meta.sigma < 0.35f) zone = "<color=#80FF80>LOW</color>";
-            else if (meta.sigma > 0.65f) zone = "<color=#FF8080>HIGH</color>";
-            else zone = "<color=#FFD060>FLOW</color>";
+            if (meta.sigma < 0.35f)      zone = $"<color=#80FF80>{LocalizationManager.Get("stress.zone.low")}</color>";
+            else if (meta.sigma > 0.65f) zone = $"<color=#FF8080>{LocalizationManager.Get("stress.zone.high")}</color>";
+            else                         zone = $"<color=#FFD060>{LocalizationManager.Get("stress.zone.flow")}</color>";
         }
 
         string acc = tc != null ? (tc.SessionAccuracy * 100f).ToString("F1") + "%" : "-";
@@ -76,14 +76,14 @@ public class SigmaDebugOverlay : MonoBehaviour
         string surv = tc != null ? tc.TotalSurvivalTime.ToString("F0") + "s" : "-";
 
         return
-            $"<b>PDDA Debug</b>  [{ctrlStr}]\n" +
-            $"sigma = {sigmaStr}   zone = {zone}\n" +
-            $"action = {actStr}   reward = {rewStr}\n" +
+            $"<b>{LocalizationManager.Get("debug.title")}</b>  [{ctrlStr}]\n" +
+            $"{LocalizationManager.Get("debug.sigma")} = {sigmaStr}   {LocalizationManager.Get("debug.zone")} = {zone}\n" +
+            $"{LocalizationManager.Get("debug.action")} = {actStr}   {LocalizationManager.Get("debug.reward")} = {rewStr}\n" +
             $"{diffStr}\n" +
-            $"\n<b>Session</b>\n" +
-            $"acc = {acc}   shots = {shots}\n" +
-            $"kills = {kills}   ttk = {ttk}\n" +
-            $"dmg taken = {dmg}   surv = {surv}";
+            $"\n<b>{LocalizationManager.Get("debug.session")}</b>\n" +
+            $"{LocalizationManager.Get("debug.acc")} = {acc}   {LocalizationManager.Get("debug.shots")} = {shots}\n" +
+            $"{LocalizationManager.Get("debug.kills")} = {kills}   {LocalizationManager.Get("debug.ttk")} = {ttk}\n" +
+            $"{LocalizationManager.Get("debug.dmg")} = {dmg}   {LocalizationManager.Get("debug.surv")} = {surv}";
     }
 
     private void BuildUI()
@@ -100,7 +100,8 @@ public class SigmaDebugOverlay : MonoBehaviour
         GameObject hintObj = new GameObject("DebugHint");
         hintObj.transform.SetParent(canvasObj.transform, false);
         _hint = hintObj.AddComponent<Text>();
-        _hint.text = "[F3] Debug";
+        _hint.text = LocalizationManager.Get("debug.hint");
+        LocalizationManager.OnLanguageChanged += () => { if (_hint != null) _hint.text = LocalizationManager.Get("debug.hint"); };
         _hint.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         _hint.fontSize = 14;
         _hint.alignment = TextAnchor.UpperRight;

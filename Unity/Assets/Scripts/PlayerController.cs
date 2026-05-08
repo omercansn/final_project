@@ -85,6 +85,7 @@ public class PlayerController : MonoBehaviour
         if (jumpPressed && isGrounded)
         {
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
+            AudioManager.Play("jump", 0.7f);
         }
 
         // Appliquer la gravité

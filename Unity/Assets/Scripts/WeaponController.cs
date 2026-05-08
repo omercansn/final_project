@@ -58,6 +58,9 @@ public class WeaponController : MonoBehaviour
         // Notifier la télémétrie qu'un tir a été effectué
         GameplayTelemetryCollector.ReportShotFired();
 
+        // SFX
+        AudioManager.Play("shot");
+
         // Jouer l'effet de bouche si disponible
         if (muzzleFlash != null)
         {
