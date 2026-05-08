@@ -242,6 +242,9 @@ class QLearningController:
         # État précédent pour la mise à jour Q
         self._prev_state_idx: int | None = None
         self._prev_action: int | None = None
+        
+        # Compteur pour la sauvegarde périodique
+        self._update_count: int = 0
 
         # Charger ou initialiser la Q-table
         if self._qtable_path.exists() and not training_mode:
@@ -426,6 +429,13 @@ class QLearningController:
 
         td_error = reward + self._gamma * best_next - self.q_table[s, a]
         self.q_table[s, a] += self._alpha * td_error
+        
+        # En mode online learning, on sauvegarde périodiquement la matrice
+        # pour éviter la surcharge d'I/O (ex: toutes les 10 updates = ~50s de jeu).
+        if self._training_mode:
+            self._update_count += 1
+            if self._update_count % 10 == 0:
+                self.save_qtable()
 
     def decide(
         self,

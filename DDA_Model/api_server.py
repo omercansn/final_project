@@ -161,8 +161,8 @@ def _init_controller():
     if _CONTROLLER_ENV == "ql":
         from ql_controller import QLearningController
 
-        ctrl = QLearningController(cfg)
-        print("[PDDA] Contrôleur actif : QLearningController (Phase 3 — forcé)")
+        ctrl = QLearningController(cfg, training_mode=True, epsilon=0.05)
+        print("[PDDA] Contrôleur actif : QLearningController (Phase 3 — forcé, online learning ON)")
         return ctrl, "ql_tabular"
 
     # Mode auto : essayer QL d'abord, puis ML, puis symbolique
@@ -170,8 +170,8 @@ def _init_controller():
         try:
             from ql_controller import QLearningController
 
-            ctrl = QLearningController(cfg)
-            print("[PDDA] Contrôleur actif : QLearningController (Phase 3 — auto)")
+            ctrl = QLearningController(cfg, training_mode=True, epsilon=0.05)
+            print("[PDDA] Contrôleur actif : QLearningController (Phase 3 — auto, online learning ON)")
             return ctrl, "ql_tabular"
         except Exception as e:
             print(f"[PDDA] Échec du chargement QL ({e}) — tentative ML…")
