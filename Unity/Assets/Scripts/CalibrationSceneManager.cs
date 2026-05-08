@@ -11,6 +11,7 @@ public class CalibrationSceneManager : MonoBehaviour
 {
     private float _timer = 60f;
     private Text _countdownText;
+    private bool _loadingStarted = false;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoInit()
@@ -33,6 +34,8 @@ public class CalibrationSceneManager : MonoBehaviour
 
     private void Update()
     {
+        if (_loadingStarted) return;
+        
         _timer -= Time.deltaTime;
 
         if (_countdownText != null)
@@ -40,6 +43,7 @@ public class CalibrationSceneManager : MonoBehaviour
 
         if (_timer <= 0f)
         {
+            _loadingStarted = true;
             // Clear flag so SampleScene runs a fresh /start_session.
             // Face is already registered; server will recognise the player
             // and return calibrating=false → normal game start.

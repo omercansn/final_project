@@ -99,6 +99,14 @@ public class PddaApiClient : MonoBehaviour
         if (telemetryCollector.DecisionWindowSeconds > 0f)
             decisionIntervalSeconds = telemetryCollector.DecisionWindowSeconds;
 
+        // Skip API initialization entirely if we are in the calibration scene 
+        // to prevent false "Restarts" and duplicate sessions from being created.
+        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "CalibrationScene")
+        {
+            Debug.Log("[PDDA] Kalibrasyon sahnesindeyiz, API başlatması atlanıyor (Çift oturum önlendi).");
+            return;
+        }
+
         StartCoroutine(LoadConfigThenStart());
     }
 
