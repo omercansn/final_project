@@ -405,8 +405,9 @@ def start_session(
                         f"{player_name} (id={player_id})"
                     )
 
-        # 4. Pas trouve par device : tentative camera (si active).
-        if player_id is None and _emotion_active:
+        # 4. Pas trouve par device : tentative camera (webcam locale uniquement).
+        # En mode upload le serveur n'a pas de webcam locale — on saute cette étape.
+        if player_id is None and _emotion_active and _emotion_mode == "webcam":
             from emotion_analyzer import identify_player_blocking
             face_id, face_name, face_is_new = identify_player_blocking(
                 session_db,
