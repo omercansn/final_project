@@ -3,9 +3,10 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Manages CalibrationScene: shows a 60-second countdown while Python captures
-/// the player's facial profile, then transitions to SampleScene.
-/// Self-bootstraps via RuntimeInitializeOnLoadMethod — no manual scene setup needed.
+/// Gère la CalibrationScene : affiche un compte à rebours de 60 secondes pendant
+/// que Python capture le profil facial du joueur, puis charge SampleScene.
+/// S'initialise automatiquement via RuntimeInitializeOnLoadMethod — aucune
+/// configuration manuelle de scène requise.
 /// </summary>
 public class CalibrationSceneManager : MonoBehaviour
 {
@@ -22,7 +23,7 @@ public class CalibrationSceneManager : MonoBehaviour
     {
         if (SceneManager.GetActiveScene().name == "CalibrationScene")
         {
-            // Only spawn if not already present (handles domain reload edge cases)
+            // N'instancier que si absent (gère les rechargements de domaine)
             if (FindFirstObjectByType<CalibrationSceneManager>() == null)
             {
                 GameObject go = new GameObject("CalibrationSceneManager");
@@ -48,8 +49,8 @@ public class CalibrationSceneManager : MonoBehaviour
         if (_timer <= 0f)
         {
             _loadingStarted = true;
-            // Keep the existing session token so CALIB mode remains active
-            // in SampleScene for the remainder of the 130-second window.
+            // Réinitialiser le flag de session pour que SampleScene lance
+            // un nouveau /start_session (le visage est déjà enregistré).
             PddaApiClient.ResetSessionFlag();
             SceneManager.LoadScene("SampleScene");
         }
@@ -65,7 +66,7 @@ public class CalibrationSceneManager : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         canvasObj.AddComponent<GraphicRaycaster>();
 
-        // Full-screen dark background
+        // Fond sombre plein écran
         GameObject bg = new GameObject("Background");
         bg.transform.SetParent(canvasObj.transform, false);
         Image bgImg = bg.AddComponent<Image>();
@@ -75,12 +76,12 @@ public class CalibrationSceneManager : MonoBehaviour
         bgRt.anchorMax = Vector2.one;
         bgRt.offsetMin = bgRt.offsetMax = Vector2.zero;
 
-        // Title
+        // Titre
         AddLabel(canvasObj.transform, "CalibrationTitle",
             LocalizationManager.Get("calib.title"), 36, Color.white,
             new Vector2(0, 120), new Vector2(700, 60));
 
-        // Instruction line
+        // Ligne d'instruction
         AddLabel(canvasObj.transform, "Instruction",
             LocalizationManager.Get("calib.instr1"), 20,
             new Color(0.8f, 0.8f, 0.8f), new Vector2(0, 40), new Vector2(800, 40));
@@ -89,7 +90,7 @@ public class CalibrationSceneManager : MonoBehaviour
             LocalizationManager.Get("calib.instr2"), 18,
             new Color(0.65f, 0.65f, 0.65f), new Vector2(0, -5), new Vector2(800, 35));
 
-        // Countdown number
+        // Chiffre du compte à rebours
         GameObject cdObj = new GameObject("Countdown");
         cdObj.transform.SetParent(canvasObj.transform, false);
         _countdownText = cdObj.AddComponent<Text>();
@@ -101,7 +102,7 @@ public class CalibrationSceneManager : MonoBehaviour
         cdRt.anchoredPosition = new Vector2(0, -100);
         cdRt.sizeDelta = new Vector2(200, 90);
 
-        // Footer hint
+        // Indication de bas de page
         AddLabel(canvasObj.transform, "Footer",
             LocalizationManager.Get("calib.footer"), 14,
             new Color(0.5f, 0.5f, 0.5f), new Vector2(0, -200), new Vector2(800, 30));
