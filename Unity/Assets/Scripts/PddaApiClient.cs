@@ -87,6 +87,7 @@ public class PddaApiClient : MonoBehaviour
     /// SampleScene performs a fresh /start_session (face already registered).</summary>
     public static void ResetSessionFlag() { _sessionInitialized = false; }
 
+
     private void Start()
     {
         if (spawnSettings == null || telemetryCollector == null)
@@ -222,38 +223,13 @@ public class PddaApiClient : MonoBehaviour
 
             if (response != null && GameManager.Instance != null)
             {
-                GameManager.Instance.isCalibrating = response.calibrating;                
-                    string currentScene =
-                        UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-                
-                // Sahne yönlendirmesi
-                if (response.calibrating && currentScene != "CalibrationScene")
+                GameManager.Instance.isCalibrating = response.calibrating;
+                if (response.calibrating)
                 {
-                    Debug.Log(
-                        "[PDDA] Yeni oyuncu, Kalibrasyon sahnesine "
-                        + "yonlendiriliyor."
-                    );
-                    // Set flag BEFORE loading so CalibrationScene's InitializeSession
-                    // sends is_restart=true and doesn't trigger the redirect loop again.
-                    _sessionInitialized = true;
-                    UnityEngine.SceneManagement.SceneManager.LoadScene("CalibrationScene");
-                    yield break;
+                    Debug.Log("[PDDA] Yeni oyuncu — CALIB modu aktif, 60s zorluk sabit.");
+                    CalibrationInfoPanel.Show();
                 }
-                else if (!response.calibrating
-                    && currentScene == "CalibrationScene"
-                    && !_sessionInitialized)
-                {
-                    // Only skip calibration if this was a fresh (non-restart) call that found
-                    // a known player. When _sessionInitialized=true (restart), we stay in
-                    // CalibrationScene and let CalibrationSceneManager handle the timer.
-                    Debug.Log(
-                        "[PDDA] Eski/Kayitli oyuncu, kalibrasyon "
-                        + "atlanip dogrudan ana oyuna (SampleScene) "
-                        + "yonlendiriliyor."
-                    );
-                    UnityEngine.SceneManagement.SceneManager.LoadScene("SampleScene");
-                    yield break;
-                }            }
+            }
 
             // Appliquer la difficulté initiale UNIQUEMENT au premier lancement
             if (!_sessionInitialized && response != null && response.initial_difficulty != null)

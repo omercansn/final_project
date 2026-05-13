@@ -9,7 +9,11 @@ using UnityEngine.UI;
 /// </summary>
 public class CalibrationSceneManager : MonoBehaviour
 {
+#if UNITY_EDITOR
+    private float _timer = 5f;
+#else
     private float _timer = 60f;
+#endif
     private Text _countdownText;
     private bool _loadingStarted = false;
 
@@ -44,9 +48,8 @@ public class CalibrationSceneManager : MonoBehaviour
         if (_timer <= 0f)
         {
             _loadingStarted = true;
-            // Clear flag so SampleScene runs a fresh /start_session.
-            // Face is already registered; server will recognise the player
-            // and return calibrating=false → normal game start.
+            // Keep the existing session token so CALIB mode remains active
+            // in SampleScene for the remainder of the 130-second window.
             PddaApiClient.ResetSessionFlag();
             SceneManager.LoadScene("SampleScene");
         }
@@ -57,7 +60,7 @@ public class CalibrationSceneManager : MonoBehaviour
         GameObject canvasObj = new GameObject("CalibrationCanvas");
         Canvas canvas = canvasObj.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 10;
+        canvas.sortingOrder = 500;
         CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         canvasObj.AddComponent<GraphicRaycaster>();
@@ -66,7 +69,7 @@ public class CalibrationSceneManager : MonoBehaviour
         GameObject bg = new GameObject("Background");
         bg.transform.SetParent(canvasObj.transform, false);
         Image bgImg = bg.AddComponent<Image>();
-        bgImg.color = new Color(0.05f, 0.05f, 0.05f, 1f);
+        bgImg.color = new Color(0.18f, 0.04f, 0.28f, 1f);
         RectTransform bgRt = bg.GetComponent<RectTransform>();
         bgRt.anchorMin = Vector2.zero;
         bgRt.anchorMax = Vector2.one;

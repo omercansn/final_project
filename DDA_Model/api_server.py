@@ -510,43 +510,28 @@ def start_session(
     }
 
 
-@app.post("/end_session", dependencies=_auth)
-def end_session(payload: dict | None = None) -> dict:
+@app.post("/end_session")
+def end_session(session_id: int = Depends(get_session_token), payload: dict | None = None) -> dict:
     """Mark the current session as ended (sets ended_at timestamp).
 
     Called by Unity from GameManager.PlayerDied() and from the pause-menu
     Quit button so that closed sessions get a real ended_at instead of NULL.
     """
-    global _current_session_id
-    if _current_session_id is None:
-        return {"status": "noop", "reason": "no active session"}
-    sid = _current_session_id
-    session_db.end_session(sid)
-    # Si la session était en calibration, on libère l'entrée associée.
-    _calibration_until.pop(sid, None)
-    _current_session_id = None
-    return {"status": "ok", "session_id": sid}
+    session_db.end_session(session_id)
+    _calibration_until.pop(session_id, None)
+    return {"status": "ok", "session_id": session_id}
 
 
-@app.post("/nasa_tlx", dependencies=_auth)
-def nasa_tlx(payload: dict) -> dict:
+@app.post("/nasa_tlx")
+def nasa_tlx(payload: dict, session_id: int = Depends(get_session_token)) -> dict:
     """Save the NASA-TLX questionnaire response submitted by Unity after death.
 
     Expected payload keys (each integer 0-100):
         mental_demand, physical_demand, temporal_demand,
         performance, effort, frustration
-    Optional: session_id (defaults to the most recent session that was open).
     """
-    sid = payload.get("session_id") or _current_session_id
-    if sid is None:
-        # Fallback: latest session in DB
-        last = session_db.get_last_sessions(1)
-        if last:
-            sid = last[0]["id"]
-    if sid is None:
-        return {"status": "error", "reason": "no session to attach TLX to"}
-    session_db.save_nasa_tlx(sid, payload)
-    return {"status": "ok", "session_id": sid}
+    session_db.save_nasa_tlx(session_id, payload)
+    return {"status": "ok", "session_id": session_id}
 
 
 @app.post("/decide", response_model=DecideResponse)
@@ -558,12 +543,6 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
     courants, calcule les nouveaux paramètres via le contrôleur actif,
     journalise l'événement et retourne la décision à Unity.
     """
-    global _current_session_id
-
-    # Démarrer une nouvelle session si nécessaire (fallback si /start_session n'a pas été appelé)
-    if _current_session_id is None:
-        _current_session_id = session_db.start_session(camera_on=_emotion_active)
-
     # --- Mode Calibration (par session) ---
     # Auparavant on lisait un flag global, ce qui faisait basculer tous les
     # joueurs en "calibration" dès qu'un nouveau joueur s'inscrivait. La
@@ -654,7 +633,7 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
 
     # Construire l'enregistrement de journal
     log_entry = {
-        "session_id": _current_session_id,
+        "session_id": session_id,
         "window": payload.window_id,
         "state": payload.state.model_dump(),
         "before": payload.current_difficulty.model_dump(),
@@ -682,7 +661,7 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
 
         # Mettre à jour la base de données SQLite
         session_db.update_session(
-            _current_session_id,
+            session_id,
             windows=payload.window_id,
             kills=payload.session.kills,
             total_shots=payload.session.shots,
@@ -699,7 +678,7 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
     info = getattr(controller, "last_decision_info", {}) or {}
     try:
         session_db.log_decision_window(
-            _current_session_id,
+            session_id,
             payload.window_id,
             sigma=sigma,
             action=info.get("action"),

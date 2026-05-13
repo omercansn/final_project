@@ -370,6 +370,33 @@ public static class LocalizationManager
             )
         },
 
+        // ─── Calibration info panel (in-game) ───
+        {
+            "calib.panel.title",
+            new Entry("MODE CALIBRATION", "CALIBRATION MODE", "KALİBRASYON MODU")
+        },
+        {
+            "calib.panel.body",
+            new Entry(
+                "Bienvenue ! Le système apprend à vous connaître.\n\n"
+                + "Jouez normalement pendant 60 secondes — la difficulté\n"
+                + "restera stable pendant cette période, puis s'adaptera\n"
+                + "automatiquement à votre style de jeu.",
+                "Welcome! The system is learning about you.\n\n"
+                + "Play normally for 60 seconds — difficulty will stay\n"
+                + "fixed during this period, then automatically adapt\n"
+                + "to your playstyle.",
+                "Hoş geldiniz! Sistem sizi tanımayı öğreniyor.\n\n"
+                + "60 saniye boyunca normal oyna — bu sürede zorluk\n"
+                + "sabit kalacak, ardından oyun tarzına göre\n"
+                + "otomatik olarak ayarlanacak."
+            )
+        },
+        {
+            "calib.panel.ok",
+            new Entry("▶  COMPRIS !", "▶  GOT IT!", "▶  ANLADIM!")
+        },
+
         // ─── NASA-TLX ───
         {
             "tlx.title",

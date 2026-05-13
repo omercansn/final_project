@@ -22,7 +22,7 @@ using UnityEngine.UI;
 public class MainMenuManager : MonoBehaviour
 {
     [Header("Configuration")]
-    [SerializeField] private string gameSceneName = "CalibrationScene";
+    [SerializeField] private string gameSceneName = "SampleScene";
 
     // ─── Thème visuel ───
     private readonly Color _bgColor = new Color(0.01f, 0.01f, 0.03f, 1f);
@@ -596,8 +596,15 @@ public class MainMenuManager : MonoBehaviour
         // "Demarrer comme nouveau joueur" : flag one-shot lu par PddaApiClient
         // a la prochaine /start_session pour regenerer le device_id local et
         // forcer la creation cote serveur (force_new=true).
-        PlayerPrefs.SetInt("ForceNewPlayer", _tglNewPlayer != null && _tglNewPlayer.isOn ? 1 : 0);
+        bool isNewPlayer = _tglNewPlayer != null && _tglNewPlayer.isOn;
+        PlayerPrefs.SetInt("ForceNewPlayer", isNewPlayer ? 1 : 0);
         PlayerPrefs.Save();
+
+        // _sessionInitialized persists across scene loads. Reset it so the next
+        // /start_session is NOT treated as is_restart — otherwise force_new is
+        // ignored and calibration never triggers for the second new-player test.
+        if (isNewPlayer)
+            PddaApiClient.ResetSessionFlag();
 
         StartGame(_tglCamera.isOn, _tglAccuracy.isOn, _tglDamage.isOn, _tglTTK.isOn);
     }
