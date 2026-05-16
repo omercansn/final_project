@@ -121,9 +121,15 @@ class SessionDB:
                 performance     INTEGER,
                 effort          INTEGER,
                 frustration     INTEGER,
+                music_effect    INTEGER,
                 FOREIGN KEY(session_id) REFERENCES sessions(id)
             )
         """)
+        # Migration: add music_effect column if the table already exists without it.
+        try:
+            self.conn.execute("ALTER TABLE nasa_tlx ADD COLUMN music_effect INTEGER")
+        except Exception:
+            pass  # column already exists
         self.conn.commit()
 
     def start_session(self, camera_on: bool = False, player_id: int | None = None) -> int:
@@ -243,23 +249,25 @@ class SessionDB:
         Args:
             session_id: Session this questionnaire refers to.
             scores: dict with keys mental_demand, physical_demand, temporal_demand,
-                    performance, effort, frustration. Values are 0-100.
+                    performance, effort, frustration, music_effect. Values are 1-3
+                    (1 = Low, 2 = Medium, 3 = High).
         """
         utc3 = timezone(timedelta(hours=3))
         ts = datetime.now(utc3).strftime("%Y-%m-%d %H:%M:%S")
         self.conn.execute(
             """INSERT OR REPLACE INTO nasa_tlx
                (session_id, ts, mental_demand, physical_demand, temporal_demand,
-                performance, effort, frustration)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                performance, effort, frustration, music_effect)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 session_id, ts,
-                int(scores.get("mental_demand", 0)),
-                int(scores.get("physical_demand", 0)),
-                int(scores.get("temporal_demand", 0)),
-                int(scores.get("performance", 0)),
-                int(scores.get("effort", 0)),
-                int(scores.get("frustration", 0)),
+                int(scores.get("mental_demand", 2)),
+                int(scores.get("physical_demand", 2)),
+                int(scores.get("temporal_demand", 2)),
+                int(scores.get("performance", 2)),
+                int(scores.get("effort", 2)),
+                int(scores.get("frustration", 2)),
+                int(scores.get("music_effect", 2)),
             ),
         )
         self.conn.commit()

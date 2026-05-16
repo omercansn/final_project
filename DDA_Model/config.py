@@ -28,7 +28,7 @@ class PDDAConfig:
     min_spawn_interval: float = 0.8    # Intervalle minimal d'apparition (s)
     max_spawn_interval: float = 3.0    # Intervalle maximal d'apparition (s)
     min_active_enemies: int = 2        # Nombre minimal d'ennemis actifs
-    max_active_enemies: int = 15       # Nombre maximal d'ennemis actifs
+    max_active_enemies: int = 25       # Nombre maximal d'ennemis actifs
     min_active_spawn_points: int = 2   # Fronts actifs minimum
     max_active_spawn_points: int = 6   # Fronts actifs maximum
 

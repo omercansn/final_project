@@ -52,33 +52,42 @@ public class WeaponController : MonoBehaviour
     /// <summary>
     /// Exécute un tir : notification télémétrie, effet de bouche,
     /// lancer de rayon et animation du projectile.
+    /// En mode top-down, le rayon part de la position du curseur souris.
     /// </summary>
     private void Shoot()
     {
-        // Notifier la télémétrie qu'un tir a été effectué
         GameplayTelemetryCollector.ReportShotFired();
-
-        // SFX
         AudioManager.Play("shot");
 
-        // Jouer l'effet de bouche si disponible
         if (muzzleFlash != null)
-        {
             muzzleFlash.Play();
-        }
 
-        // Lancer un rayon depuis le centre de l'écran
-        Vector3 rayOrigin = fpsCamera.ViewportToWorldPoint(
-            new Vector3(0.5f, 0.5f, 0.0f));
-        Ray ray = new Ray(rayOrigin, fpsCamera.transform.forward);
+        // En mode kuş bakışı : rayon depuis la position du curseur souris
+        // En mode FPS       : rayon depuis le centre de l'écran
+        bool isTopDown = GameManager.Instance != null
+            && GameManager.Instance.cameraState != null
+            && GameManager.Instance.cameraState.IsTopDownActive;
+
+        Ray ray;
+        if (isTopDown && Mouse.current != null)
+        {
+            ray = Camera.main.ScreenPointToRay(
+                new Vector3(Mouse.current.position.x.ReadValue(),
+                            Mouse.current.position.y.ReadValue(), 0f));
+        }
+        else
+        {
+            Vector3 rayOrigin = fpsCamera.ViewportToWorldPoint(
+                new Vector3(0.5f, 0.5f, 0.0f));
+            ray = new Ray(rayOrigin, fpsCamera.transform.forward);
+        }
 
         // Récupérer tous les impacts et les trier par distance
         RaycastHit[] hits = Physics.RaycastAll(ray, range);
         System.Array.Sort(hits,
             (a, b) => a.distance.CompareTo(b.distance));
 
-        Vector3 targetHitPoint = rayOrigin
-            + (fpsCamera.transform.forward * range);
+        Vector3 targetHitPoint = ray.origin + ray.direction * range;
         EnemyController targetEnemy = null;
 
         // Trouver le premier impact valide (ignorer le joueur lui-même)

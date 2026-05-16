@@ -27,6 +27,8 @@ public class AudioManager : MonoBehaviour
     private const string MusicCalmPath  = "Audio/Music/calm";
     private const string MusicTensePath = "Audio/Music/tense";
     private const string MusicPanicPath = "Audio/Music/panic";
+    private const string MusicMenuPath  = "Audio/Music/menu";
+    private const string MusicDeathPath = "Audio/Music/death";
 
     // ─── PlayerPrefs keys ───
     private const string PrefMaster = "AudioMasterVolume";
@@ -47,6 +49,8 @@ public class AudioManager : MonoBehaviour
     private AudioSource _calmSrc;
     private AudioSource _tenseSrc;
     private AudioSource _panicSrc;
+    private AudioSource _menuSrc;
+    private AudioSource _deathSrc;
     private float _calmTarget = 1f;
     private float _tenseTarget = 0f;
     private float _panicTarget = 0f;
@@ -108,11 +112,15 @@ public class AudioManager : MonoBehaviour
         _calmSrc  = CreateMusicSource("BGM_Calm",  MusicCalmPath);
         _tenseSrc = CreateMusicSource("BGM_Tense", MusicTensePath);
         _panicSrc = CreateMusicSource("BGM_Panic", MusicPanicPath);
+        _menuSrc  = CreateMusicSource("BGM_Menu",  MusicMenuPath);
+        _deathSrc = CreateMusicSource("BGM_Death", MusicDeathPath);
+        _deathSrc.loop = false;
 
-        // Démarrer en silence et caler les couches sur la même timeline.
-        _calmSrc.volume = 0f;
+        _calmSrc.volume  = 0f;
         _tenseSrc.volume = 0f;
         _panicSrc.volume = 0f;
+        _menuSrc.volume  = 0f;
+        _deathSrc.volume = 0f;
     }
 
     private AudioSource CreateMusicSource(string name, string clipPath)
@@ -165,27 +173,43 @@ public class AudioManager : MonoBehaviour
         // si un clip Resources/Audio/Music/menu existe — non requis ici).
         bool isMenu = scene.name == "MainMenu";
         if (isMenu)
-        {
-            StopMusic();
-        }
+            StartMenuMusic();
         else
-        {
             StartAdaptiveMusic();
-        }
     }
 
     // ─────────────────────────────────────────────
     //  MUSIQUE ADAPTATIVE
     // ─────────────────────────────────────────────
 
+    public void StartMenuMusic()
+    {
+        if (_calmSrc  != null) { _calmSrc.Stop();  _calmSrc.volume  = 0f; }
+        if (_tenseSrc != null) { _tenseSrc.Stop(); _tenseSrc.volume = 0f; }
+        if (_panicSrc != null) { _panicSrc.Stop(); _panicSrc.volume = 0f; }
+        PlayIfClip(_menuSrc);
+        if (_menuSrc != null) _menuSrc.volume = _masterVolume * _musicVolume;
+    }
+
     public void StartAdaptiveMusic()
     {
+        if (_menuSrc != null) { _menuSrc.Stop(); _menuSrc.volume = 0f; }
         PlayIfClip(_calmSrc);
         PlayIfClip(_tenseSrc);
         PlayIfClip(_panicSrc);
-        _calmTarget = 1f;
+        _calmTarget  = 1f;
         _tenseTarget = 0f;
         _panicTarget = 0f;
+    }
+
+    public void PlayDeathMusic()
+    {
+        StopMusic();
+        if (_deathSrc != null && _deathSrc.clip != null)
+        {
+            _deathSrc.volume = _masterVolume * _musicVolume;
+            _deathSrc.Play();
+        }
     }
 
     public void StopMusic()
@@ -193,6 +217,8 @@ public class AudioManager : MonoBehaviour
         if (_calmSrc  != null) _calmSrc.Stop();
         if (_tenseSrc != null) _tenseSrc.Stop();
         if (_panicSrc != null) _panicSrc.Stop();
+        if (_menuSrc  != null) _menuSrc.Stop();
+        if (_deathSrc != null) _deathSrc.Stop();
     }
 
     private static void PlayIfClip(AudioSource s)
@@ -211,6 +237,14 @@ public class AudioManager : MonoBehaviour
         // Lire σ sans bloquer si l'API n'a pas encore répondu.
         var meta = PddaApiClient.LastMeta;
         if (meta == null) return;
+
+        // Fallback modda sigma yapay olarak 1'e çıkar — calm'da kal.
+        if (!string.IsNullOrEmpty(meta.controller) &&
+            meta.controller.Contains("fallback"))
+        {
+            _calmTarget = 1f; _tenseTarget = 0f; _panicTarget = 0f;
+            return;
+        }
 
         float s = Mathf.Clamp01(meta.sigma);
 
@@ -251,6 +285,9 @@ public class AudioManager : MonoBehaviour
         BlendSource(_calmSrc,  _calmTarget  * bus, dt);
         BlendSource(_tenseSrc, _tenseTarget * bus, dt);
         BlendSource(_panicSrc, _panicTarget * bus, dt);
+        // Menu track: keep in sync with volume sliders while it plays.
+        if (_menuSrc != null && _menuSrc.isPlaying)
+            _menuSrc.volume = bus;
     }
 
     private static void BlendSource(AudioSource src, float target, float dt)

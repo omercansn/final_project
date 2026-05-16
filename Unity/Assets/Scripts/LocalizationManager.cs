@@ -140,6 +140,14 @@ public static class LocalizationManager
             )
         },
         {
+            "menu.topdown",
+            new Entry(
+                "Vue Kuş Bakışı (Top-Down)",
+                "Top-Down View",
+                "Kuş Bakışı Görünümü"
+            )
+        },
+        {
             "menu.status.ready",
             new Entry(
                 "Prêt. Sélectionnez un mode de jeu.",
@@ -405,9 +413,9 @@ public static class LocalizationManager
         {
             "tlx.subtitle",
             new Entry(
-                "Comment avez-vous ressenti cette session ? (0 = faible, 100 = élevé)",
-                "How did this session feel? (0 = low, 100 = high)",
-                "Bu oturumu nasıl hissettiniz? (0 = düşük, 100 = yüksek)"
+                "La difficulté était-elle bien calibrée ? Évaluez chaque aspect.",
+                "Was the difficulty well calibrated? Rate each aspect.",
+                "Zorluk iyi ayarlandı mı? Her bir kriteri değerlendirin."
             )
         },
         { "tlx.submit",       new Entry("Envoyer", "Submit", "Gönder") },
@@ -421,10 +429,19 @@ public static class LocalizationManager
         },
         { "tlx.effort", new Entry("Effort", "Effort", "Çaba") },
         { "tlx.frustration", new Entry("Frustration", "Frustration", "Hayal kırıklığı") },
-        { "tlx.anchor.low", new Entry("Faible", "Low", "Düşük") },
-        { "tlx.anchor.high", new Entry("Élevé", "High", "Yüksek") },
-        { "tlx.anchor.good",  new Entry("Bonne",   "Good", "İyi") },
-        { "tlx.anchor.bad",   new Entry("Mauvaise", "Bad", "Kötü") },
+        { "tlx.anchor.low",    new Entry("Faible", "Low",    "Düşük") },
+        { "tlx.anchor.medium", new Entry("Moyen",  "Medium", "Orta") },
+        { "tlx.anchor.high",   new Entry("Élevé",  "High",   "Yüksek") },
+        { "tlx.anchor.good",   new Entry("Bonne",  "Good",   "İyi") },
+        { "tlx.anchor.bad",    new Entry("Mauvaise", "Bad",  "Kötü") },
+        {
+            "tlx.music_effect",
+            new Entry(
+                "Impact de la musique / sons sur l'expérience",
+                "Impact of music / sound effects on experience",
+                "Müzik / ses efektlerinin deneyime etkisi"
+            )
+        },
     };
 
     /// <summary>Format multi-arguments d'une clé localisée (string.Format).</summary>

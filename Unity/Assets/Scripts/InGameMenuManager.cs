@@ -134,8 +134,19 @@ public class InGameMenuManager : MonoBehaviour
                 playerInput.ActivateInput();
             }
             Time.timeScale = 1f;
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            bool isTopDown = GameManager.Instance != null
+                && GameManager.Instance.cameraState != null
+                && GameManager.Instance.cameraState.IsTopDownActive;
+            if (isTopDown)
+            {
+                Cursor.lockState = CursorLockMode.Confined;
+                Cursor.visible = false;
+            }
+            else
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
         }
     }
 

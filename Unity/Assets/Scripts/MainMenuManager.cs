@@ -49,6 +49,7 @@ public class MainMenuManager : MonoBehaviour
     private Toggle _tglDamage;
     private Toggle _tglTTK;
     private Toggle _tglNewPlayer;
+    private Toggle _tglTopDown;
     private InputField _inputNickname;
     
     private bool _isLoading = false;
@@ -319,31 +320,38 @@ public class MainMenuManager : MonoBehaviour
         ptRt.offsetMin = new Vector2(10, 0);
         ptRt.offsetMax = Vector2.zero;
 
-        // Toggles — 5 lignes resserrees dans le panneau (param. + override profil).
+        // Toggles — 6 lignes compressées (param. DDA + vue kuş bakışı + override profil).
         _tglCamera = CreateToggle(
             togglesPanel.transform,
             "TglCamera",
             LocalizationManager.Get("menu.dda.camera"),
-            0.66f
+            0.67f
         );
         _tglAccuracy = CreateToggle(
             togglesPanel.transform,
             "TglAccuracy",
             LocalizationManager.Get("menu.dda.accuracy"),
-            0.50f
+            0.54f
         );
         _tglDamage = CreateToggle(
             togglesPanel.transform,
             "TglDamage",
             LocalizationManager.Get("menu.dda.damage"),
-            0.34f
+            0.41f
         );
         _tglTTK = CreateToggle(
             togglesPanel.transform,
             "TglTTK",
             LocalizationManager.Get("menu.dda.ttk"),
-            0.18f
+            0.28f
         );
+        _tglTopDown = CreateToggle(
+            togglesPanel.transform,
+            "TglTopDown",
+            LocalizationManager.Get("menu.topdown"),
+            0.15f
+        );
+        _tglTopDown.isOn = false;
         _tglNewPlayer = CreateToggle(
             togglesPanel.transform,
             "TglNewPlayer",
@@ -593,6 +601,9 @@ public class MainMenuManager : MonoBehaviour
         // getUserMedia after /start_session returns its token.
         PlayerPrefs.SetInt("CameraConsent", _tglCamera != null && _tglCamera.isOn ? 1 : 0);
 
+        // Persist top-down camera mode — read by CameraStateController on scene load.
+        PlayerPrefs.SetInt("TopDownMode", _tglTopDown != null && _tglTopDown.isOn ? 1 : 0);
+
         // "Demarrer comme nouveau joueur" : flag one-shot lu par PddaApiClient
         // a la prochaine /start_session pour regenerer le device_id local et
         // forcer la creation cote serveur (force_new=true).
@@ -701,6 +712,7 @@ public class MainMenuManager : MonoBehaviour
         if (_tglAccuracy != null) _tglAccuracy.interactable = interactable;
         if (_tglDamage != null) _tglDamage.interactable = interactable;
         if (_tglTTK != null) _tglTTK.interactable = interactable;
+        if (_tglTopDown != null) _tglTopDown.interactable = interactable;
     }
 
     // ─── FABRIQUE UI ───
@@ -710,7 +722,7 @@ public class MainMenuManager : MonoBehaviour
         GameObject toggleObj = CreateUIObj(name, parent);
         RectTransform rt = toggleObj.GetComponent<RectTransform>();
         rt.anchorMin = new Vector2(0.1f, anchorY);
-        rt.anchorMax = new Vector2(0.9f, anchorY + 0.15f);
+        rt.anchorMax = new Vector2(0.9f, anchorY + 0.12f);
         rt.offsetMin = Vector2.zero;
         rt.offsetMax = Vector2.zero;
 

@@ -12,7 +12,7 @@ public class EnemyController : MonoBehaviour
 {
     [Header("Statistiques")]
     public float maxHealth = 50f;
-    public float damage = 15f;
+    public float damage = 5f;
     public float attackRange = 2f;
     public float attackCooldown = 1.5f;
 
@@ -163,6 +163,7 @@ public class EnemyController : MonoBehaviour
         // Calculer le Time To Kill pour la télémétrie PDDA
         float timeToKill = Time.time - timeSpawned;
         GameplayTelemetryCollector.ReportEnemyKilled(timeToKill);
+        AudioManager.Play("enemy_death", 0.8f);
         // (Le SFX "kill" est joué via HitMarkerEffect, abonné à OnEnemyDied —
         // pas besoin de le déclencher ici pour éviter les doublons.)
 

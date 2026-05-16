@@ -93,8 +93,8 @@ public class PlayerHealth : MonoBehaviour
         // Rapporter à la télémétrie PDDA
         GameplayTelemetryCollector.ReportDamageTaken(damageAmount);
 
-        // SFX hurt — atténué pour rester sous la musique panic.
-        AudioManager.Play("player_hurt", 0.8f);
+        // SFX hit — atténué pour rester sous la musique panic.
+        AudioManager.Play("hit", 0.8f);
 
         // Battement de cœur si on tombe sous le seuil critique (≤ 25 PV).
         if (currentHealth > 0f && currentHealth <= 25f)

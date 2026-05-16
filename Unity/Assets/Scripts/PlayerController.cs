@@ -5,7 +5,11 @@ using UnityEngine.InputSystem;
 /// Contrôleur de mouvement du joueur en vue première personne (FPS).
 /// Utilise le New Input System pour le déplacement (WASD), le saut (Espace)
 /// et applique la gravité via le CharacterController intégré.
-/// Le déplacement est relatif à l'orientation de la caméra principale.
+///
+/// La touche V bascule entre le mode FPS et le mode kuş bakışı (top-down).
+/// En mode top-down, le déplacement est relatif aux axes du monde (non à la
+/// caméra) car la caméra pointe verticalement vers le bas — la projection de
+/// son forward sur le plan horizontal serait nulle.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController : MonoBehaviour
@@ -17,15 +21,11 @@ public class PlayerController : MonoBehaviour
 
     private CharacterController controller;
     private Vector3 velocity;
-
-    // Vérification du contact avec le sol via le CharacterController
     private bool isGrounded;
 
     void Start()
     {
         controller = GetComponent<CharacterController>();
-
-        // Verrouiller le curseur au centre de l'écran et le masquer
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
     }
@@ -33,25 +33,49 @@ public class PlayerController : MonoBehaviour
     void Update()
     {
         HandleMovement();
+
+        bool isTopDown = GameManager.Instance != null
+            && GameManager.Instance.cameraState != null
+            && GameManager.Instance.cameraState.IsTopDownActive;
+
+        if (isTopDown)
+            HandleTopDownAim();
     }
 
-    /// <summary>
-    /// Gère le déplacement du joueur, le saut et la gravité.
-    /// Le vecteur de déplacement est calculé relativement à l'orientation
-    /// de la caméra, permettant au joueur d'avancer dans la direction
-    /// où il regarde.
-    /// </summary>
+    // ----------------------------------------------------------------
+    //  Visée top-down : le joueur tourne vers le curseur souris
+    // ----------------------------------------------------------------
+
+    private void HandleTopDownAim()
+    {
+        if (Mouse.current == null || Camera.main == null) return;
+
+        // Rayon depuis la position du curseur vers le plan horizontal du joueur
+        Ray ray = Camera.main.ScreenPointToRay(
+            new Vector3(Mouse.current.position.x.ReadValue(),
+                        Mouse.current.position.y.ReadValue(), 0f));
+
+        Plane groundPlane = new Plane(Vector3.up, transform.position);
+        if (groundPlane.Raycast(ray, out float dist))
+        {
+            Vector3 worldPoint = ray.GetPoint(dist);
+            Vector3 dir = worldPoint - transform.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude > 0.01f)
+                transform.rotation = Quaternion.LookRotation(dir);
+        }
+    }
+
+    // ----------------------------------------------------------------
+    //  Mouvement
+    // ----------------------------------------------------------------
+
     private void HandleMovement()
     {
-        // Vérification du contact au sol
         isGrounded = controller.isGrounded;
         if (isGrounded && velocity.y < 0)
-        {
-            // Petite force vers le bas pour coller au sol
             velocity.y = -2f;
-        }
 
-        // Lecture des entrées via le New Input System
         float x = 0f;
         float z = 0f;
 
@@ -63,23 +87,37 @@ public class PlayerController : MonoBehaviour
             if (Keyboard.current.sKey.isPressed) z -= 1f;
         }
 
-        // Calcul de la direction relative à l'orientation de la caméra
-        Transform camTransform = Camera.main.transform;
-        Vector3 forward = camTransform.forward;
-        Vector3 right = camTransform.right;
+        Vector3 move;
 
-        // Aplatir les vecteurs pour éviter le vol lors d'un regard vers le haut
-        forward.y = 0f;
-        right.y = 0f;
-        forward.Normalize();
-        right.Normalize();
+        bool isTopDown = GameManager.Instance != null
+            && GameManager.Instance.cameraState != null
+            && GameManager.Instance.cameraState.IsTopDownActive;
 
-        Vector3 move = (forward * z + right * x);
+        if (isTopDown)
+        {
+            // Sadece W aktif: x (A/S/D) sıfırlanır, sadece ileri hareket.
+            // HandleTopDownAim() oyuncuyu mouse'a döndürdüğü için
+            // W her zaman mouse yönüne doğru gider.
+            float forwardOnly = Mathf.Max(0f, z); // W=+1, S devre dışı
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            fwd.Normalize();
+            move = fwd * forwardOnly;
+        }
+        else
+        {
+            Transform camTransform = Camera.main.transform;
+            Vector3 forward = camTransform.forward;
+            Vector3 right   = camTransform.right;
+            forward.y = 0f;
+            right.y   = 0f;
+            forward.Normalize();
+            right.Normalize();
+            move = forward * z + right * x;
+        }
 
-        // Appliquer le déplacement horizontal
         controller.Move(move * moveSpeed * Time.deltaTime);
 
-        // Saut : calculer la vélocité verticale initiale
         bool jumpPressed = Keyboard.current != null
             && Keyboard.current.spaceKey.wasPressedThisFrame;
         if (jumpPressed && isGrounded)
@@ -88,7 +126,6 @@ public class PlayerController : MonoBehaviour
             AudioManager.Play("jump", 0.7f);
         }
 
-        // Appliquer la gravité
         velocity.y += gravity * Time.deltaTime;
         controller.Move(velocity * Time.deltaTime);
     }

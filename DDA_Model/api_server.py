@@ -221,7 +221,13 @@ if _EMOTION_ENV in ("on", "webcam"):
 elif _EMOTION_ENV == "upload":
     # Browser-camera path: frames are POSTed by the WebGL client. No cv2 /
     # mediapipe / deepface imports happen here, so the server stays light.
-    from web_emotion import start_emotion_analyzer as _start_web, emotion_state  # noqa: F401
+    from web_emotion import (  # noqa: F401
+        start_emotion_analyzer as _start_web,
+        get_session_state,
+        get_latest_frame,
+        cleanup_session as _cleanup_session_emotion,
+        feed_frame,
+    )
 
     _start_web()
     _emotion_active = True
@@ -234,9 +240,9 @@ else:
 # --- Routes ---
 
 
-@app.get("/webcam_frame", dependencies=_auth)
-def webcam_frame() -> Response:
-    """Return the latest webcam frame as a JPEG image.
+@app.get("/webcam_frame")
+def webcam_frame(session_id: int = Depends(get_session_token)) -> Response:
+    """Return the latest webcam frame as a JPEG image for the calling session.
 
     Source depends on `_emotion_mode`:
       - "webcam": the cv2 capture loop in emotion_analyzer.py
@@ -252,21 +258,22 @@ def webcam_frame() -> Response:
         with _frame_lock:
             data = _latest_frame_jpeg
     elif _emotion_mode == "upload":
-        from web_emotion import get_latest_frame
-        data = get_latest_frame()
+        data = get_latest_frame(session_id)
 
     if data is None:
         return Response(status_code=204)
     return Response(content=data, media_type="image/jpeg")
 
 
-@app.post("/upload_frame", dependencies=_auth)
-async def upload_frame(request: Request) -> dict:
+@app.post("/upload_frame")
+async def upload_frame(request: Request, session_id: int = Depends(get_session_token)) -> dict:
     """Accept a JPEG frame from the WebGL client (browser-camera mode).
 
     The body is the raw JPEG bytes (Content-Type: image/jpeg). We deliberately
     avoid multipart parsing to keep the request lightweight — Unity's
     UploadHandlerRaw posts the bytes directly.
+    Each frame is stored in the per-session buffer so concurrent players
+    never overwrite each other's camera data.
     """
     if _emotion_mode != "upload":
         raise HTTPException(status_code=400, detail="Server is not in upload mode")
@@ -277,8 +284,7 @@ async def upload_frame(request: Request) -> dict:
     if len(body) > 2 * 1024 * 1024:  # 2 MB safety cap
         raise HTTPException(status_code=413, detail="Frame too large")
 
-    from web_emotion import feed_frame
-    feed_frame(body)
+    feed_frame(body, session_id)
     return {"status": "ok", "size": len(body)}
 
 
@@ -288,9 +294,8 @@ def health() -> dict:
     result = {"status": "ok", "controller": controller_id}
     if _emotion_active:
         result["emotion"] = {
-            "active": emotion_state.is_active,
-            "valence": emotion_state.get_valence(),
-            "face_detected": emotion_state.face_detected,
+            "mode": _emotion_mode,
+            "active": True,
         }
     return result
 
@@ -520,6 +525,8 @@ def end_session(session_id: int = Depends(get_session_token), payload: dict | No
     """
     session_db.end_session(session_id)
     _calibration_until.pop(session_id, None)
+    if _emotion_mode == "upload":
+        _cleanup_session_emotion(session_id)
     return {"status": "ok", "session_id": session_id}
 
 
@@ -606,8 +613,11 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
 
     # Convertir la charge utile Pydantic en structures internes
     current_valence = 0.5
-    if _emotion_active:
-        current_valence = emotion_state.get_valence()
+    if _emotion_active and _emotion_mode == "upload":
+        current_valence = get_session_state(session_id).get_valence()
+    elif _emotion_active and _emotion_mode == "webcam":
+        from emotion_analyzer import emotion_state as _es
+        current_valence = _es.get_valence()
 
     state = TelemetryWindow(
         accuracy=payload.state.accuracy,
@@ -654,7 +664,7 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
 
     # Ajouter la valence émotionnelle si l'analyseur est actif
     if _emotion_active:
-        log_entry["valence"] = emotion_state.get_valence()
+        log_entry["valence"] = current_valence
 
     # Ajouter les données cumulatives de session si présentes
     if payload.session is not None:
@@ -710,10 +720,14 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
         sess_acc = f" | S.acc={payload.session.accuracy:.2f} S.kills={payload.session.kills}"
 
     valence_str = ""
-    if _emotion_active:
-        v = emotion_state.get_valence()
-        face = "Y" if emotion_state.face_detected else "N"
-        valence_str = f" | valence={v:.2f} face={face}"
+    if _emotion_active and _emotion_mode == "upload":
+        sess_state = get_session_state(session_id)
+        face = "Y" if sess_state.face_detected else "N"
+        valence_str = f" | valence={current_valence:.2f} face={face}"
+    elif _emotion_active and _emotion_mode == "webcam":
+        from emotion_analyzer import emotion_state as _es
+        face = "Y" if _es.face_detected else "N"
+        valence_str = f" | valence={current_valence:.2f} face={face}"
 
     print(
         f"[W{payload.window_id:3d}] "

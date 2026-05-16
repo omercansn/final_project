@@ -151,7 +151,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyController
   maxHealth: 50
-  damage: 15
+  damage: 5
   attackRange: 2
   attackCooldown: 1.5
   virusMaterial: {fileID: 2100000, guid: 23b530b1d0443ff44b0bd55465c91461, type: 2}

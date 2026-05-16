@@ -126,6 +126,9 @@ public class GameManager : MonoBehaviour
             cameraState.SetDeathCamera();
         }
 
+        // Adaptif müziği keser, loopsuz death müziğini çalar.
+        AudioManager.Instance?.PlayDeathMusic();
+
         // Déverrouiller le curseur pour permettre d'éventuels boutons UI
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
