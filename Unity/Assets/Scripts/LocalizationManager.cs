@@ -112,9 +112,9 @@ public static class LocalizationManager
                 "Bir kullanıcı adı girin… (Opsiyonel)"
             )
         },
-        { "menu.dda.title",   new Entry("ACTIVER LES PARAMÈTRES POUR LE DDA :",
-                                       "ENABLE PARAMETERS FOR DDA:",
-                                       "DDA İÇİN PARAMETRELERİ AKTİF ET:") },
+        { "menu.dda.title",   new Entry("GROUPE EXPÉRIMENTAL :",
+                                       "EXPERIMENTAL GROUP:",
+                                       "DENEY GRUBU:") },
         { "menu.dda.camera",  new Entry("Analyse faciale (Caméra / Valence)",
                                        "Facial analysis (Camera / Valence)",
                                        "Yüz analizi (Kamera / Valans)") },
@@ -129,6 +129,30 @@ public static class LocalizationManager
                 "Style de jeu (Time-To-Kill)",
                 "Playstyle (Time-To-Kill)",
                 "Oyun tarzı (Time-To-Kill)"
+            )
+        },
+        {
+            "menu.group.emotion",
+            new Entry(
+                "Émotion\n(Caméra uniquement)",
+                "Emotion\n(Camera only)",
+                "Duygu\n(Yalnızca kamera)"
+            )
+        },
+        {
+            "menu.group.behavior",
+            new Entry(
+                "Comportement\n(Stats de jeu)",
+                "Behavior\n(Gameplay stats)",
+                "Davranış\n(Oyun istatistikleri)"
+            )
+        },
+        {
+            "menu.group.combined",
+            new Entry(
+                "Combiné\n(Émotion + Stats)",
+                "Combined\n(Emotion + Stats)",
+                "Kombine\n(Duygu + İstatistik)"
             )
         },
         {

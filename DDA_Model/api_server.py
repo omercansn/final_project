@@ -203,7 +203,10 @@ controller, controller_id = _init_controller()
 
 # --- Analyse émotionnelle optionnelle (Phase 3+) ---
 
-_EMOTION_ENV = os.environ.get("PDDA_EMOTION", "off").lower()
+_EMOTION_ENV   = os.environ.get("PDDA_EMOTION",      "off").lower()
+_USE_ACCURACY  = os.environ.get("PDDA_USE_ACCURACY", "on").lower()  == "on"
+_USE_DAMAGE    = os.environ.get("PDDA_USE_DAMAGE",   "on").lower()  == "on"
+_USE_TTK       = os.environ.get("PDDA_USE_TTK",      "on").lower()  == "on"
 _emotion_active = False
 _emotion_mode = "off"  # "off" | "webcam" | "upload"
 
@@ -454,7 +457,13 @@ def start_session(
             print(f"[PDDA] Nouveau joueur enregistre : {player_name} (id={player_id})")
 
     # Créer la session en BDD
-    _current_session_id = session_db.start_session(camera_on=_emotion_active, player_id=player_id)
+    _current_session_id = session_db.start_session(
+        camera_on=_emotion_active,
+        player_id=player_id,
+        dda_accuracy=_USE_ACCURACY,
+        dda_damage=_USE_DAMAGE,
+        dda_ttk=_USE_TTK,
+    )
 
     # Déclencher la calibration UNIQUEMENT pour la session courante (et seulement
     # si c'est un nouveau joueur). Avant on flippait un global → toutes les

@@ -76,7 +76,10 @@ class SessionDB:
                 avg_ttk     REAL    DEFAULT 2.5,
                 survival_s  REAL    DEFAULT 0.0,
                 avg_stress  REAL    DEFAULT 0.5,
-                camera_on   INTEGER DEFAULT 0,
+                camera_on    INTEGER DEFAULT 0,
+                dda_accuracy INTEGER DEFAULT 1,
+                dda_damage   INTEGER DEFAULT 1,
+                dda_ttk      INTEGER DEFAULT 1,
                 FOREIGN KEY(player_id) REFERENCES players(id)
             )
         """)
@@ -129,15 +132,31 @@ class SessionDB:
         try:
             self.conn.execute("ALTER TABLE nasa_tlx ADD COLUMN music_effect INTEGER")
         except Exception:
-            pass  # column already exists
+            pass
+        # Migration: add dda_* columns to sessions if they don't exist yet.
+        for col in ("dda_accuracy INTEGER DEFAULT 1",
+                    "dda_damage   INTEGER DEFAULT 1",
+                    "dda_ttk      INTEGER DEFAULT 1"):
+            try:
+                self.conn.execute(f"ALTER TABLE sessions ADD COLUMN {col}")
+            except Exception:
+                pass
         self.conn.commit()
 
-    def start_session(self, camera_on: bool = False, player_id: int | None = None) -> int:
+    def start_session(
+        self,
+        camera_on: bool = False,
+        player_id: int | None = None,
+        dda_accuracy: bool = True,
+        dda_damage: bool = True,
+        dda_ttk: bool = True,
+    ) -> int:
         """Enregistrer le début d'une nouvelle session.
 
         Args:
             camera_on: True si l'analyse émotionnelle est activée.
             player_id: Identifiant du joueur (s'il a été reconnu).
+            dda_accuracy / dda_damage / dda_ttk: signaux DDA actifs.
 
         Returns:
             Identifiant de la session créée.
@@ -145,8 +164,11 @@ class SessionDB:
         utc3 = timezone(timedelta(hours=3))
         ts = datetime.now(utc3).strftime("%Y-%m-%d %H:%M:%S")
         cursor = self.conn.execute(
-            "INSERT INTO sessions (started_at, camera_on, player_id) VALUES (?, ?, ?)",
-            (ts, int(camera_on), player_id),
+            """INSERT INTO sessions
+               (started_at, camera_on, player_id, dda_accuracy, dda_damage, dda_ttk)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (ts, int(camera_on), player_id,
+             int(dda_accuracy), int(dda_damage), int(dda_ttk)),
         )
         self.conn.commit()
         session_id = cursor.lastrowid
