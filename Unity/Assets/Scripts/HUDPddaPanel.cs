@@ -179,8 +179,8 @@ public class HUDPddaPanel : MonoBehaviour
         Color zoneColor;
         if (sigma > 0.80f)      { zoneKey = "stress.zone.critical"; zoneColor = dangerColor; }
         else if (sigma > 0.65f) { zoneKey = "stress.zone.high";     zoneColor = dangerColor; }
-        else if (sigma > 0.35f) { zoneKey = "stress.zone.neutral";  zoneColor = accentColor; }
-        else                    { zoneKey = "stress.zone.low";      zoneColor = warningColor; }
+        else if (sigma > 0.35f) { zoneKey = "stress.zone.neutral";  zoneColor = warningColor; }
+        else                    { zoneKey = "stress.zone.low";      zoneColor = accentColor;  }
         string zone = LocalizationManager.Get(zoneKey);
 
         pddaBodyText.text = string.Join(
@@ -222,7 +222,7 @@ public class HUDPddaPanel : MonoBehaviour
         obj.transform.SetParent(parent, false);
         Text txt = obj.AddComponent<Text>();
         txt.text = content;
-        txt.font = Font.CreateDynamicFontFromOSFont("Consolas", fontSize);
+        txt.font = UIFont.Get();
         txt.color = color;
         txt.alignment = alignment;
         txt.horizontalOverflow = HorizontalWrapMode.Overflow;

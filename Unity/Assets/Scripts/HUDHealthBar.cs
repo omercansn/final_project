@@ -136,7 +136,7 @@ public class HUDHealthBar : MonoBehaviour
         obj.transform.SetParent(parent, false);
         Text txt = obj.AddComponent<Text>();
         txt.text = content;
-        txt.font = Font.CreateDynamicFontFromOSFont("Consolas", fontSize);
+        txt.font = UIFont.Get();
         txt.color = color;
         txt.alignment = alignment;
         txt.horizontalOverflow = HorizontalWrapMode.Overflow;

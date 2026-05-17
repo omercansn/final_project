@@ -36,9 +36,11 @@ public class AudioManager : MonoBehaviour
     private const string PrefSfx    = "AudioSfxVolume";
 
     // ─── Sigma → blend ───
-    private const float SigmaLowEnd   = 0.35f;
-    private const float SigmaHighStart = 0.65f;
-    private const float BlendSpeed = 0.8f;   // Vitesse d'interpolation des volumes (par seconde)
+    private const float SigmaCalmEnd   = 0.35f;  // σ < 0.35  → pure calm
+    private const float SigmaTenseStart = 0.40f; // σ > 0.40  → pure tense
+    private const float SigmaPanicStart = 0.60f; // σ > 0.60  → tense→panic
+    private const float SigmaPanicFull  = 0.65f; // σ > 0.65  → pure panic
+    private const float BlendSpeed = 0.8f;
 
     // ─── État volumes (0..1) ───
     private float _masterVolume = 1f;
@@ -194,10 +196,13 @@ public class AudioManager : MonoBehaviour
     public void StartAdaptiveMusic()
     {
         if (_menuSrc != null) { _menuSrc.Stop(); _menuSrc.volume = 0f; }
+        if (_calmSrc  != null) _calmSrc.volume  = 0f;
+        if (_tenseSrc != null) _tenseSrc.volume = 0f;
+        if (_panicSrc != null) _panicSrc.volume = 0f;
         PlayIfClip(_calmSrc);
         PlayIfClip(_tenseSrc);
         PlayIfClip(_panicSrc);
-        _calmTarget  = 1f;
+        _calmTarget  = 0f;
         _tenseTarget = 0f;
         _panicTarget = 0f;
     }
@@ -242,34 +247,33 @@ public class AudioManager : MonoBehaviour
         if (!string.IsNullOrEmpty(meta.controller) &&
             meta.controller.Contains("fallback"))
         {
-            _calmTarget = 1f; _tenseTarget = 0f; _panicTarget = 0f;
+            _calmTarget = 0f; _tenseTarget = 0f; _panicTarget = 0f;
             return;
         }
 
         float s = Mathf.Clamp01(meta.sigma);
 
-        // Mélange à 3 couches : calm en bas, panic en haut, tense au milieu.
-        // Les transitions utilisent un cross-fade linéaire continu de sorte
-        // qu'à toute valeur de σ la somme des poids reste autour de 1.
-        if (s <= SigmaLowEnd)
+        if (s <= SigmaCalmEnd)
         {
             // Pure calm
             _calmTarget = 1f; _tenseTarget = 0f; _panicTarget = 0f;
         }
-        else if (s < SigmaHighStart)
+        else if (s <= SigmaTenseStart)
         {
-            // calm → tense (centre exact = full tense)
-            float mid = (SigmaLowEnd + SigmaHighStart) * 0.5f;
-            if (s <= mid)
-            {
-                float t = Mathf.InverseLerp(SigmaLowEnd, mid, s);
-                _calmTarget = 1f - t; _tenseTarget = t; _panicTarget = 0f;
-            }
-            else
-            {
-                float t = Mathf.InverseLerp(mid, SigmaHighStart, s);
-                _calmTarget = 0f; _tenseTarget = 1f - t; _panicTarget = t;
-            }
+            // 0.35–0.40 : calm → tense
+            float t = Mathf.InverseLerp(SigmaCalmEnd, SigmaTenseStart, s);
+            _calmTarget = 1f - t; _tenseTarget = t; _panicTarget = 0f;
+        }
+        else if (s <= SigmaPanicStart)
+        {
+            // 0.40–0.60 : pure tense
+            _calmTarget = 0f; _tenseTarget = 1f; _panicTarget = 0f;
+        }
+        else if (s <= SigmaPanicFull)
+        {
+            // 0.60–0.65 : tense → panic
+            float t = Mathf.InverseLerp(SigmaPanicStart, SigmaPanicFull, s);
+            _calmTarget = 0f; _tenseTarget = 1f - t; _panicTarget = t;
         }
         else
         {

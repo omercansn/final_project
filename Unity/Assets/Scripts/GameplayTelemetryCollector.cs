@@ -83,6 +83,9 @@ public class GameplayTelemetryCollector : MonoBehaviour
     /// <summary>Nombre total de tirs réussis dans la session.</summary>
     public int SessionShotsHit => sessionShotsHit;
 
+    /// <summary>Score cumulé de la session (100 points par ennemi éliminé).</summary>
+    public int SessionScore => sessionKills * 100;
+
     private void Awake()
     {
         // Patron Singleton : conserver la dernière instance créée

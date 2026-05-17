@@ -53,9 +53,9 @@ class SessionModel(BaseModel):
     avg_ttk: float = Field(ge=0.0, default=2.5)
     kills: int = Field(ge=0, default=0)
     survival_time: float = Field(ge=0.0, default=0.0)
-    # Cumulative raw counters: previously missing, caused total_shots=0 in DB.
     shots: int = Field(ge=0, default=0)
     hits: int = Field(ge=0, default=0)
+    score: int = Field(ge=0, default=0)
 
 
 class DecideRequest(BaseModel):

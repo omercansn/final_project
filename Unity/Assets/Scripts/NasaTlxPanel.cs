@@ -244,7 +244,7 @@ public class NasaTlxPanel : MonoBehaviour
             txtObj.transform.SetParent(obj.transform, false);
             Text t = txtObj.AddComponent<Text>();
             t.text      = labels[b];
-            t.font      = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.font      = UIFont.Get();
             t.fontSize  = 14;
             t.alignment = TextAnchor.MiddleCenter;
             t.color     = (val == 2) ? txtSel : txtUnsel;
@@ -280,7 +280,7 @@ public class NasaTlxPanel : MonoBehaviour
         obj.transform.SetParent(parent, false);
         Text t = obj.AddComponent<Text>();
         t.text      = content;
-        t.font      = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        t.font      = UIFont.Get();
         t.fontSize  = fontSize;
         t.alignment = align;
         t.color     = color;
@@ -313,7 +313,7 @@ public class NasaTlxPanel : MonoBehaviour
         txtObj.transform.SetParent(obj.transform, false);
         Text t = txtObj.AddComponent<Text>();
         t.text      = label;
-        t.font      = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        t.font      = UIFont.Get();
         t.fontSize  = 16;
         t.alignment = TextAnchor.MiddleCenter;
         t.color     = Color.white;

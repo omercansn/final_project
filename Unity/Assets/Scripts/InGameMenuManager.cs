@@ -295,7 +295,7 @@ public class InGameMenuManager : MonoBehaviour
         titleObj.transform.SetParent(pausePanel.transform, false);
         Text titleText = titleObj.AddComponent<Text>();
         titleText.text = LocalizationManager.Get("pause.title");
-        titleText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        titleText.font = UIFont.Get();
         titleText.fontSize = 38;
         titleText.alignment = TextAnchor.MiddleCenter;
         titleText.color = Color.white;
@@ -388,7 +388,7 @@ public class InGameMenuManager : MonoBehaviour
         hintObj.transform.SetParent(canvasObj.transform, false);
         Text hintText = hintObj.AddComponent<Text>();
         hintText.text = LocalizationManager.Get("pause.cam.hint");
-        hintText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        hintText.font = UIFont.Get();
         hintText.fontSize = 16;
         hintText.color = new Color(1f, 1f, 1f, 0.55f);
         hintText.alignment = TextAnchor.LowerRight;
@@ -419,7 +419,7 @@ public class InGameMenuManager : MonoBehaviour
         Text camLabel = new GameObject("CamLabel").AddComponent<Text>();
         camLabel.transform.SetParent(webcamObj.transform, false);
         camLabel.text = LocalizationManager.Get("pause.cam.label");
-        camLabel.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        camLabel.font = UIFont.Get();
         camLabel.alignment = TextAnchor.MiddleCenter;
         camLabel.color = Color.green;
         RectTransform lbRt = camLabel.GetComponent<RectTransform>();
@@ -432,7 +432,7 @@ public class InGameMenuManager : MonoBehaviour
         // Label d'erreur caméra
         webcamErrorText = new GameObject("CamError").AddComponent<Text>();
         webcamErrorText.transform.SetParent(canvasObj.transform, false);
-        webcamErrorText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        webcamErrorText.font = UIFont.Get();
         webcamErrorText.fontSize = 14;
         webcamErrorText.color = Color.red;
         webcamErrorText.alignment = TextAnchor.UpperLeft;
@@ -465,7 +465,7 @@ public class InGameMenuManager : MonoBehaviour
         lblObj.transform.SetParent(row.transform, false);
         Text lbl = lblObj.AddComponent<Text>();
         lbl.text = label;
-        lbl.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        lbl.font = UIFont.Get();
         lbl.fontSize = 14;
         lbl.alignment = TextAnchor.MiddleLeft;
         lbl.color = Color.white;
@@ -557,7 +557,7 @@ public class InGameMenuManager : MonoBehaviour
         txtObj.transform.SetParent(btnObj.transform, false);
         Text txt = txtObj.AddComponent<Text>();
         txt.text = text;
-        txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        txt.font = UIFont.Get();
         txt.fontSize = 17;
         txt.alignment = TextAnchor.MiddleCenter;
         txt.color = Color.white;

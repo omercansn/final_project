@@ -62,7 +62,7 @@ class PDDAConfig:
         Calcule le score de stress σ en ajustant dynamiquement les poids
         selon les fonctionnalités activées via l'interface Unity.
         """
-        use_camera = os.environ.get("PDDA_EMOTION", "off") == "on"
+        use_camera = os.environ.get("PDDA_EMOTION", "off") in ("on", "upload", "webcam")
         use_acc = os.environ.get("PDDA_USE_ACCURACY", "on") == "on"
         use_dmg = os.environ.get("PDDA_USE_DAMAGE", "on") == "on"
         use_ttk = os.environ.get("PDDA_USE_TTK", "on") == "on"

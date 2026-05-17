@@ -367,7 +367,8 @@ public class PddaApiClient : MonoBehaviour
                 kills = telemetryCollector.SessionKills,
                 survival_time = Round3(telemetryCollector.TotalSurvivalTime),
                 shots = telemetryCollector.SessionShotsFired,
-                hits = telemetryCollector.SessionShotsHit
+                hits = telemetryCollector.SessionShotsHit,
+                score = telemetryCollector.SessionScore
             },
             current_difficulty = new CurrentDifficultyPayload
             {
@@ -420,8 +421,9 @@ public class PddaApiClient : MonoBehaviour
         public float avg_ttk;
         public int kills;
         public float survival_time;
-        public int shots;   // Cumulative shots fired in session (was missing → DB always 0)
-        public int hits;    // Cumulative shots hit in session
+        public int shots;
+        public int hits;
+        public int score;
     }
 
     [Serializable]

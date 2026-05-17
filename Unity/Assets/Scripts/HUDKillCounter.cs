@@ -66,7 +66,7 @@ public class HUDKillCounter : MonoBehaviour
         txt.transform.SetParent(card.transform, false);
         _label = txt.AddComponent<Text>();
         _label.text = $"{LocalizationManager.Get("hud.kills")}  000";
-        _label.font = Font.CreateDynamicFontFromOSFont("Consolas", 18);
+        _label.font = UIFont.Get();
         _label.fontSize = 18;
         _label.alignment = TextAnchor.MiddleCenter;
         _label.color = new Color(0.9f, 1f, 0.9f, 0.95f);

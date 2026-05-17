@@ -80,6 +80,7 @@ class SessionDB:
                 dda_accuracy INTEGER DEFAULT 1,
                 dda_damage   INTEGER DEFAULT 1,
                 dda_ttk      INTEGER DEFAULT 1,
+                score        INTEGER DEFAULT 0,
                 FOREIGN KEY(player_id) REFERENCES players(id)
             )
         """)
@@ -133,10 +134,11 @@ class SessionDB:
             self.conn.execute("ALTER TABLE nasa_tlx ADD COLUMN music_effect INTEGER")
         except Exception:
             pass
-        # Migration: add dda_* columns to sessions if they don't exist yet.
+        # Migration: add dda_* and score columns to sessions if they don't exist yet.
         for col in ("dda_accuracy INTEGER DEFAULT 1",
                     "dda_damage   INTEGER DEFAULT 1",
-                    "dda_ttk      INTEGER DEFAULT 1"):
+                    "dda_ttk      INTEGER DEFAULT 1",
+                    "score        INTEGER DEFAULT 0"):
             try:
                 self.conn.execute(f"ALTER TABLE sessions ADD COLUMN {col}")
             except Exception:
@@ -188,6 +190,7 @@ class SessionDB:
         avg_ttk: float = 2.5,
         survival_s: float = 0.0,
         avg_stress: float = 0.5,
+        score: int = 0,
     ) -> None:
         """Mettre à jour les statistiques cumulatives d'une session.
 
@@ -202,12 +205,13 @@ class SessionDB:
             """UPDATE sessions SET
                 windows = ?, kills = ?, total_shots = ?, total_hits = ?,
                 accuracy = ?, total_dmg = ?, avg_ttk = ?,
-                survival_s = ?, avg_stress = ?
+                survival_s = ?, avg_stress = ?, score = ?
             WHERE id = ?""",
             (
                 windows, kills, total_shots, total_hits,
                 round(accuracy, 4), round(total_dmg, 1), round(avg_ttk, 2),
                 round(survival_s, 1), round(avg_stress, 4),
+                score,
                 session_id,
             ),
         )

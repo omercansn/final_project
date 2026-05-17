@@ -691,6 +691,7 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
             avg_ttk=payload.session.avg_ttk,
             survival_s=payload.session.survival_time,
             avg_stress=sigma,
+            score=payload.session.score,
         )
 
     # Per-window granular log: required to reproduce the flow-zone /

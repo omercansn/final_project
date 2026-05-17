@@ -848,7 +848,7 @@ public class MainMenuManager : MonoBehaviour
         GameObject obj = CreateUIObj(name, parent);
         Text txt = obj.AddComponent<Text>();
         txt.text = content;
-        txt.font = Font.CreateDynamicFontFromOSFont("Consolas", fontSize);
+        txt.font = UIFont.Get();
         txt.fontSize = fontSize;
         txt.color = color;
         txt.alignment = anchor;

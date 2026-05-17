@@ -243,4 +243,95 @@ if rows:
 print(f"\n{SEP}")
 print("  Analiz tamamlandı.")
 print(SEP)
+
+
+# ── 10. COMPARAISON DES GROUPES EXPÉRIMENTAUX ─────────────────
+section("10. COMPARAISON DES GROUPES — Caméra / Comportement / Combiné")
+
+GROUP_DEFS = [
+    ("Caméra seule",    "camera_on=1 AND dda_accuracy=0 AND dda_damage=0 AND dda_ttk=0"),
+    ("Comportement",    "camera_on=0 AND (dda_accuracy=1 OR dda_damage=1 OR dda_ttk=1)"),
+    ("Combiné",         "camera_on=1 AND (dda_accuracy=1 OR dda_damage=1 OR dda_ttk=1)"),
+]
+
+print(f"\n{'Groupe':<20} {'N':>4} {'Moy.Sigma':>10} {'Moy.Durée':>10} {'Moy.Acc':>8} {'Flow%':>7} {'Kills':>6}")
+print("-" * 68)
+
+for label, cond in GROUP_DEFS:
+    row = conn.execute(f"""
+        SELECT
+            COUNT(*) as n,
+            ROUND(AVG(avg_stress), 3) as avg_sigma,
+            ROUND(AVG(survival_s), 1) as avg_surv,
+            ROUND(AVG(accuracy), 3)   as avg_acc,
+            SUM(kills)                as total_kills,
+            SUM(CASE WHEN avg_stress BETWEEN 0.35 AND 0.65 THEN 1 ELSE 0 END) as flow_n
+        FROM sessions
+        WHERE {cond} AND windows >= 5 AND survival_s >= 20
+    """).fetchone()
+
+    n = row["n"] or 0
+    if n == 0:
+        print(f"{label:<20} {'—':>4}  (aucune donnée)")
+        continue
+
+    flow_pct = 100 * row["flow_n"] / n if n else 0
+    print(f"{label:<20} {n:>4} {row['avg_sigma']:>10.3f} {row['avg_surv']:>9.1f}s "
+          f"{row['avg_acc']:>8.3f} {flow_pct:>6.0f}% {row['total_kills']:>6}")
+
+# Comparaison NASA-TLX par groupe
+print(f"\n── Moyennes NASA-TLX par groupe ──")
+print(f"{'Groupe':<20} {'N':>4} {'Mental':>7} {'Physiq':>7} {'Temps':>7} {'Perf':>7} {'Effort':>7} {'Frustr':>7} {'Musiq':>7}")
+print("-" * 78)
+
+for label, cond in GROUP_DEFS:
+    rows = conn.execute(f"""
+        SELECT t.mental_demand, t.physical_demand, t.temporal_demand,
+               t.performance, t.effort, t.frustration, t.music_effect
+        FROM nasa_tlx t
+        JOIN sessions s ON t.session_id = s.id
+        WHERE {cond} AND s.windows >= 5 AND s.survival_s >= 20
+    """).fetchall()
+
+    n = len(rows)
+    if n == 0:
+        print(f"{label:<20} {'—':>4}  (aucune donnée)")
+        continue
+
+    def avg_col(col):
+        vals = [r[col] for r in rows if r[col] is not None]
+        return sum(vals) / len(vals) if vals else 0.0
+
+    print(f"{label:<20} {n:>4} "
+          f"{avg_col('mental_demand'):>7.1f} "
+          f"{avg_col('physical_demand'):>7.1f} "
+          f"{avg_col('temporal_demand'):>7.1f} "
+          f"{avg_col('performance'):>7.1f} "
+          f"{avg_col('effort'):>7.1f} "
+          f"{avg_col('frustration'):>7.1f} "
+          f"{avg_col('music_effect'):>7.1f}")
+
+# Variance de sigma par groupe (stabilité du DDA)
+print(f"\n── Variance de sigma par groupe (stabilité du DDA) ──")
+print(f"{'Groupe':<20} {'Moy.σ':>7} {'Éc.σ':>7} {'Min':>6} {'Max':>6}")
+print("-" * 50)
+
+for label, cond in GROUP_DEFS:
+    vals = conn.execute(f"""
+        SELECT avg_stress FROM sessions
+        WHERE {cond} AND windows >= 5 AND survival_s >= 20 AND avg_stress IS NOT NULL
+    """).fetchall()
+
+    sigmas = [r["avg_stress"] for r in vals]
+    n = len(sigmas)
+    if n == 0:
+        print(f"{label:<20}  (aucune donnée)")
+        continue
+
+    mean = sum(sigmas) / n
+    variance = sum((x - mean) ** 2 for x in sigmas) / n
+    std = variance ** 0.5
+    print(f"{label:<20} {mean:>7.3f} {std:>7.3f} {min(sigmas):>6.3f} {max(sigmas):>6.3f}")
+
+print()
 conn.close()

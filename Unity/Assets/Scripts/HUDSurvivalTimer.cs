@@ -25,7 +25,7 @@ public class HUDSurvivalTimer : MonoBehaviour
         txtObj.transform.SetParent(container.transform, false);
         survivalTimerText = txtObj.AddComponent<Text>();
         survivalTimerText.text = "00:00";
-        survivalTimerText.font = Font.CreateDynamicFontFromOSFont("Consolas", 22);
+        survivalTimerText.font = UIFont.Get();
         survivalTimerText.fontSize = 22;
         survivalTimerText.color = accentColor;
         survivalTimerText.alignment = TextAnchor.MiddleCenter;
