@@ -2,15 +2,15 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 
 /// <summary>
-/// Bridge C# → PddaCamera.jslib for browser-side webcam capture.
+/// Pont C# → PddaCamera.jslib pour la capture webcam côté navigateur.
 ///
-/// Usage:
-///   - Call <see cref="StartCapture"/> after the player has consented to
-///     the camera (i.e. clicked Play with the camera toggle on).
-///   - The plugin handles the getUserMedia prompt, periodic frame capture
-///     and POSTing the JPEG to /upload_frame on the server.
-///   - In Editor / non-WebGL builds every method is a no-op so existing
-///     code paths remain untouched.
+/// Utilisation :
+///   - Appeler <see cref="StartCapture"/> après que le joueur a consenti
+///     à la caméra (c.-à-d. cliqué sur Jouer avec le toggle caméra activé).
+///   - Le plugin gère la demande getUserMedia, la capture périodique de frames
+///     et l'envoi en POST du JPEG vers /upload_frame sur le serveur.
+///   - En mode Éditeur / builds non-WebGL, chaque méthode est une no-op afin
+///     que les chemins de code existants restent intacts.
 /// </summary>
 public static class PddaWebCamera
 {
@@ -25,10 +25,10 @@ public static class PddaWebCamera
     [DllImport("__Internal")] private static extern string PddaGetCameraError();
 #endif
 
-    /// <summary>Begin browser-camera capture and frame upload.</summary>
-    /// <param name="uploadUrl">Absolute URL of the /upload_frame endpoint.</param>
-    /// <param name="sessionToken">X-Session-Token issued by /start_session.</param>
-    /// <param name="intervalMs">Capture cadence in milliseconds (default 2000).</param>
+    /// <summary>Démarrer la capture caméra navigateur et l'envoi des frames.</summary>
+    /// <param name="uploadUrl">URL absolue du point d'accès /upload_frame.</param>
+    /// <param name="sessionToken">X-Session-Token émis par /start_session.</param>
+    /// <param name="intervalMs">Cadence de capture en millisecondes (défaut 2000).</param>
     public static void StartCapture(string uploadUrl, string sessionToken, int intervalMs = 2000)
     {
 #if UNITY_WEBGL && !UNITY_EDITOR

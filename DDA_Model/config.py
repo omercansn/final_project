@@ -57,15 +57,27 @@ class PDDAConfig:
         use_damage_weight: float = 0.35,
         use_ttk_weight: float = 0.20,
         use_acc_weight: float = 0.15,
+        flags: "SignalFlags | None" = None,
     ) -> float:
         """
         Calcule le score de stress σ en ajustant dynamiquement les poids
-        selon les fonctionnalités activées via l'interface Unity.
+        selon les fonctionnalités activées.
+
+        Si `flags` est fourni (chemin requête API), on l'utilise tel quel —
+        garantit l'isolation entre sessions concurrentes. Sinon (scripts
+        d'entraînement CLI), fallback sur les variables d'environnement
+        définies au démarrage du processus.
         """
-        use_camera = os.environ.get("PDDA_EMOTION", "off") in ("on", "upload", "webcam")
-        use_acc = os.environ.get("PDDA_USE_ACCURACY", "on") == "on"
-        use_dmg = os.environ.get("PDDA_USE_DAMAGE", "on") == "on"
-        use_ttk = os.environ.get("PDDA_USE_TTK", "on") == "on"
+        if flags is not None:
+            use_camera = flags.use_camera
+            use_acc = flags.use_accuracy
+            use_dmg = flags.use_damage
+            use_ttk = flags.use_ttk
+        else:
+            use_camera = os.environ.get("PDDA_EMOTION", "off") in ("on", "upload", "webcam")
+            use_acc = os.environ.get("PDDA_USE_ACCURACY", "on") == "on"
+            use_dmg = os.environ.get("PDDA_USE_DAMAGE", "on") == "on"
+            use_ttk = os.environ.get("PDDA_USE_TTK", "on") == "on"
 
         weight_camera = use_camera_weight if use_camera else 0.0
         weight_acc = use_acc_weight if use_acc else 0.0

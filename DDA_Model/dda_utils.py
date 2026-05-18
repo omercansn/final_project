@@ -1,105 +1,106 @@
 """
-Yardımcı fonksiyonlar — PDDA durum kontrolü için tek doğruluk kaynağı.
+Fonctions utilitaires — source de vérité unique pour les contrôles d'état PDDA.
 
-Bu modül, sistemde dağılmış olan ölüm/pencere kontrolü mantığını tek
-bir yerde toplar. Önceden aynı eşikler (0.5 ve 4.5) `api_server.py`,
-`ql_controller.py`, `ml_controller.py` ve `rule_fuzzy_controller.py`
-dosyalarında 4 ayrı yerde kopyalanıyordu — bu da bug riski yaratıyordu.
+Ce module centralise la logique de contrôle mort/fenêtre dispersée dans
+le système. Auparavant, les mêmes seuils (0.5 et 4.5) étaient copiés en
+4 endroits distincts dans `api_server.py`, `ql_controller.py`,
+`ml_controller.py` et `rule_fuzzy_controller.py` — créant un risque de bug.
 
-İki farklı kavram tanımlıdır:
+Deux concepts distincts sont définis :
 
-1. **Phantom Window** (survival_time < PHANTOM_WINDOW_THRESHOLD)
-   Oyuncu o pencerede neredeyse hiç hayatta değildi (örn. scene
-   reload, mort instantanée). Telemetri verisi anlamsız → karar
-   verme atlanmalı, mevcut zorluk korunmalı.
+1. **Fenêtre fantôme** (survival_time < PHANTOM_WINDOW_THRESHOLD)
+   Le joueur n'était presque pas en vie pendant cette fenêtre (ex. rechargement
+   de scène, mort instantanée). La télémétrie est sans signification → la prise
+   de décision doit être ignorée, la difficulté courante conservée.
 
-2. **Recent Death** (survival_time < RECENT_DEATH_THRESHOLD)
-   Oyuncu pencerede öldü ve respawn oldu (5s'lik fenêtre içinde
-   çoğunluğu ayakta değil). Sinyal yine de bilgi taşır ama
-   zorluğu derhal düşürmek gerekir (acil hafifletme).
+2. **Mort récente** (survival_time < RECENT_DEATH_THRESHOLD)
+   Le joueur est mort et a réapparu pendant la fenêtre (majoritairement hors jeu
+   sur les 5s). Le signal reste informatif mais il faut réduire immédiatement
+   la difficulté (allègement d'urgence).
 
-Eşikler `config.py`'deki `decision_interval_s = 5.0` baz alınarak
-belirlenmiştir; pencere boyutu değişirse buradaki sabitleri de
-güncellemek gerekir.
+Les seuils sont définis par rapport à `decision_interval_s = 5.0` dans `config.py` ;
+si la taille de la fenêtre change, les constantes ici doivent aussi être mises à jour.
 """
 
 from schemas import TelemetryWindow
 
-# Karar penceresi 5.0s. Bu eşikler oranlı tanımlanmıştır:
-#   PHANTOM_WINDOW_THRESHOLD / decision_interval_s ≈ 0.10  (≤ %10 hayatta)
-#   RECENT_DEATH_THRESHOLD   / decision_interval_s ≈ 0.90  (≤ %90 hayatta)
+# Fenêtre de décision = 5.0s. Les seuils sont définis proportionnellement :
+#   PHANTOM_WINDOW_THRESHOLD / decision_interval_s ≈ 0.10  (≤ 10 % en vie)
+#   RECENT_DEATH_THRESHOLD   / decision_interval_s ≈ 0.90  (≤ 90 % en vie)
 PHANTOM_WINDOW_THRESHOLD: float = 0.5
 RECENT_DEATH_THRESHOLD: float = 4.5
 
 
 def is_phantom_window(state: TelemetryWindow) -> bool:
     """
-    Pencere boyunca oyuncu fiilen oynamadı mı?
+    Le joueur n'a pratiquement pas joué pendant cette fenêtre ?
 
-    Bu durumda telemetri verisi (accuracy, damage_taken, ttk)
-    anlamsızdır — karar verme atlanmalı, mevcut zorluk korunmalıdır.
+    Dans ce cas, la télémétrie (accuracy, damage_taken, ttk) est sans
+    signification — la prise de décision doit être ignorée et la difficulté
+    courante conservée.
 
-    Tipik nedenler:
-        - Sahne yeniden yüklenmesi (restart)
-        - Karşılaşılma anında ölüm
-        - Pencere başında ölüm
+    Causes typiques :
+        - Rechargement de scène (restart)
+        - Mort instantanée à l'entrée
+        - Mort en début de fenêtre
 
     Args:
-        state: Karar verilecek telemetri penceresi.
+        state: Fenêtre de télémétrie à évaluer.
 
     Returns:
-        True ise pencere yok sayılmalı.
+        True si la fenêtre doit être ignorée.
     """
     return state.survival_time < PHANTOM_WINDOW_THRESHOLD
 
 
 def is_recent_death(state: TelemetryWindow) -> bool:
     """
-    Oyuncu bu pencerede yakın zamanda öldü/respawn oldu mu?
+    Le joueur est-il mort / réapparu récemment pendant cette fenêtre ?
 
-    Pencerenin tamamı (≥ %90'ı) ayakta geçmemiş demektir. Sinyal
-    geçerlidir ama zorluğu derhal hafifletmek (override) gerekir.
+    Cela signifie que la fenêtre entière (≥ 90 %) n'a pas été passée debout.
+    Le signal reste valide mais il faut alléger immédiatement la difficulté.
 
-    Not: Phantom pencereler de bu koşulu sağlar, bu yüzden
-    `is_phantom_window` kontrolü `is_recent_death`'ten önce
-    yapılmalıdır.
+    Note : les fenêtres fantômes satisfont aussi cette condition, donc
+    `is_phantom_window` doit être vérifié avant `is_recent_death`.
 
     Args:
-        state: Karar verilecek telemetri penceresi.
+        state: Fenêtre de télémétrie à évaluer.
 
     Returns:
-        True ise zorluk acilen azaltılmalı.
+        True si la difficulté doit être réduite en urgence.
     """
     return state.survival_time < RECENT_DEATH_THRESHOLD
 
 
 def is_likely_afk(state: TelemetryWindow) -> bool:
     """
-    Oyuncu pencere boyunca pasif/saklanıyor olabilir mi?
+    Le joueur est-il probablement passif / en train de se cacher ?
 
-    Üç koşul birlikte sağlanmalıdır:
-        1. Pencere boyunca ayakta (survival_time >= RECENT_DEATH_THRESHOLD)
-           → ölmemiş demek, sadece pasif olabilir
-        2. Hiç hasar almamış (damage_taken == 0)
-           → düşmanlar saldırı menziline gelememiş veya oyuncu uzakta
-        3. Hiç düşman öldürmemiş (time_to_kill == 0)
-           → engage etmemiş
+    Les trois conditions doivent être remplies simultanément :
+        1. En vie pendant toute la fenêtre (survival_time >= RECENT_DEATH_THRESHOLD)
+           → n'est pas mort, peut être simplement passif
+        2. Aucun dégât reçu (damage_taken == 0)
+           → les ennemis n'ont pas pu s'approcher ou le joueur est loin
+        3. Aucun ennemi tué (time_to_kill == 0)
+           → n'a pas engagé le combat
 
-    Önceki sürüm sadece (2) ve (3)'ü kontrol ediyordu, bu da yeni
-    başlayan oyuncularda **yanlış pozitif** üretiyordu (ilk pencerede
-    düşmanlar henüz menzile gelmemiş olabilir + ölmemiş kabul ediliyordu).
+    La version précédente ne vérifiait que (2) et (3), ce qui produisait
+    des **faux positifs** pour les nouveaux joueurs (les ennemis peuvent
+    ne pas encore être à portée à la première fenêtre, et le joueur n'est
+    pas considéré comme mort).
 
-    Üçüncü koşul (survival_time tam pencere) eklendiğinde:
-        - Ölü/respawn olmuş oyuncu → is_recent_death yakalar (önce)
-        - Pencerenin tümünü ayakta geçirip hiç engage olmayan → AFK
-        - Yeni oyuncu için api_server.py'deki **calibration** mekanizması
-          (ilk 60 saniye kararları « maintain »'de tutar) yedek koruma sağlar.
+    Avec la troisième condition (toute la fenêtre passée debout) :
+        - Joueur mort/réapparu → capturé par is_recent_death (en premier)
+        - A passé toute la fenêtre debout sans engager → AFK
+        - Pour les nouveaux joueurs, le mécanisme de **calibration** dans
+          api_server.py (60 premières secondes en mode « maintenir ») assure
+          une protection de secours.
 
     Args:
-        state: Karar verilecek telemetri penceresi.
+        state: Fenêtre de télémétrie à évaluer.
 
     Returns:
-        True ise oyuncu büyük ihtimalle AFK/pasif.
+        True si le joueur est très probablement AFK / passif.
     """
     return (
         state.damage_taken == 0.0

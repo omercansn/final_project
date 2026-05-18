@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from config import PDDAConfig
-from schemas import DifficultyParams, TelemetryWindow
+from schemas import DifficultyParams, SignalFlags, TelemetryWindow
 
 
 # Chemin par défaut de la Q-table exportée
@@ -81,6 +81,7 @@ def compute_sigma(
     state: TelemetryWindow,
     smoothed_sigma: float,
     smoothing_factor: float = 0.5,
+    flags: SignalFlags | None = None,
 ) -> float:
     """Calculer le score de stress composite σ ∈ [0, 1] avec lissage (EMA).
 
@@ -94,11 +95,13 @@ def compute_sigma(
         state: Fenêtre de télémétrie courante.
         smoothed_sigma: Valeur EMA de la fenêtre précédente.
         smoothing_factor: Poids de l'historique (0.6 = 60% passé, 40% nouveau).
+        flags: Drapeaux de signaux actifs pour cette session (camera/acc/dmg/ttk).
+               Si None, fallback sur les variables d'environnement.
 
     Returns:
         Tuple (sigma_retourné, nouvel_état_EMA).
     """
-    raw_sigma = PDDAConfig.get_dynamic_sigma(state, 0.30, 0.35, 0.20, 0.15)
+    raw_sigma = PDDAConfig.get_dynamic_sigma(state, 0.30, 0.35, 0.20, 0.15, flags=flags)
 
     # Mort détectée : retourner 1.0 pour forcer l'allègement immédiat,
     # mais NE PAS injecter 1.0 dans l'EMA — on repart de raw_sigma la prochaine fois.
@@ -205,6 +208,7 @@ class QLearningController:
         gamma: float = DEFAULT_GAMMA,
         epsilon: float = DEFAULT_EPSILON,
         training_mode: bool = False,
+        shared_q_table: np.ndarray | None = None,
     ):
         """Initialiser le contrôleur Q-Learning.
 
@@ -217,6 +221,13 @@ class QLearningController:
             training_mode: Si True, active l'exploration et la mise
                            à jour de la Q-table. Si False (inférence),
                            utilise la politique gloutonne pure.
+            shared_q_table: Si fourni, on réutilise cette matrice au lieu
+                            de charger / initialiser une nouvelle. Permet
+                            à api_server de forker une instance par session
+                            (avec EMA / prev_state / cooldowns isolés) tout
+                            en laissant tous les joueurs apprendre dans la
+                            même Q-table. Sans ce paramètre, comportement
+                            historique : load disque ou init + priors.
         """
         self.cfg = config
         self._alpha = alpha
@@ -254,7 +265,20 @@ class QLearningController:
         self._update_count: int = 0
 
         # Charger ou initialiser la Q-table
-        if self._qtable_path.exists() and not training_mode:
+        if shared_q_table is not None:
+            # Fork par session : on partage la même matrice numpy avec
+            # toutes les autres sessions actives. Les updates atomiques
+            # (q_table[s, a] += ...) sont protégés par le GIL ; aucun
+            # verrou nécessaire car on n'a qu'une lecture-écriture sur
+            # une cellule à la fois et le bruit éventuel d'une collision
+            # est négligeable à l'échelle d'un Q-learning.
+            self.q_table = shared_q_table
+        elif self._qtable_path.exists():
+            # Bug historique : on ne chargeait pas le fichier disque
+            # quand training_mode=True, ce qui réinitialisait la Q-table
+            # à chaque redémarrage du serveur. Désormais on charge si le
+            # fichier existe, peu importe le mode — l'apprentissage en
+            # ligne s'accumule entre redémarrages.
             self._load_qtable()
         else:
             self.q_table = np.full((N_STATES, N_ACTIONS), 0.5)
@@ -457,6 +481,7 @@ class QLearningController:
         self,
         state: TelemetryWindow,
         current: DifficultyParams,
+        flags: SignalFlags | None = None,
     ) -> DifficultyParams:
         """Prendre une décision via la politique Q-Learning.
 
@@ -480,7 +505,7 @@ class QLearningController:
             return current
 
         # Calculer σ et discrétiser l'état
-        sigma, self._smoothed_sigma = compute_sigma(state, self._smoothed_sigma)
+        sigma, self._smoothed_sigma = compute_sigma(state, self._smoothed_sigma, flags=flags)
         s_idx = discretize_sigma(sigma)
         d_idx = discretize_difficulty(current, self.cfg)
         current_state = state_index(s_idx, d_idx)
@@ -500,11 +525,11 @@ class QLearningController:
                 action = 1   # Forcer "maintenir"
             self._post_allege_cooldown -= 1
 
-        # --- Hysteresis + Anti-Ceiling-Lock ---
-        # Activate for moyen AND difficile: a player stressed at 8 enemies
-        # deserves the same spike-protection as one stressed at 12 enemies.
-        # Sigma is already player-relative (it measures actual experience),
-        # so we only need absolute difficulty ≥ moyen as the gate.
+        # --- Hystérésis + Anti-Ceiling-Lock ---
+        # Activé pour "moyen" ET "difficile" : un joueur stressé à 8 ennemis
+        # mérite la même protection anti-spike qu'un joueur stressé à 12.
+        # Sigma est déjà relatif au joueur (il mesure l'expérience réelle),
+        # donc seule la difficulté absolue ≥ moyen est nécessaire comme seuil.
         at_challenging_difficulty = (d_idx >= 1)  # "moyen" ou "difficile"
 
         if at_challenging_difficulty:

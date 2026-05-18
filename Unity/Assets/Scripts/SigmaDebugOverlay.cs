@@ -3,12 +3,12 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// Developer overlay that shows the live PDDA state: sigma, controller action,
-/// difficulty parameters, accuracy, damage, valence. Toggled with F3.
+/// Overlay développeur affichant l'état PDDA en direct : sigma, action du contrôleur,
+/// paramètres de difficulté, précision, dégâts, valence. Basculé avec F3.
 ///
-/// Self-bootstraps in any gameplay scene (not in MainMenu / CalibrationScene)
-/// so it can be checked during a play test without manual scene wiring. Hidden
-/// by default; only the bottom-right "[F3] Debug" hint is shown.
+/// S'initialise automatiquement dans toute scène de jeu (pas dans MainMenu /
+/// CalibrationScene) pour pouvoir être consulté en cours de test sans câblage manuel.
+/// Masqué par défaut ; seul l'indicateur "[F3] Debug" en bas à droite est visible.
 /// </summary>
 public class SigmaDebugOverlay : MonoBehaviour
 {
@@ -127,7 +127,7 @@ public class SigmaDebugOverlay : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         canvasObj.AddComponent<GraphicRaycaster>();
 
-        // Hint always visible (top-right, faint)
+        // Indicateur toujours visible (bas à droite, discret)
         GameObject hintObj = new GameObject("DebugHint");
         hintObj.transform.SetParent(canvasObj.transform, false);
         _hint = hintObj.AddComponent<Text>();
@@ -150,7 +150,7 @@ public class SigmaDebugOverlay : MonoBehaviour
         hRt.anchoredPosition = new Vector2(-15, -15);
         hRt.sizeDelta = new Vector2(120, 22);
 
-        // Hidden panel (toggled by F3)
+        // Panneau masqué (basculé par F3)
         _panel = new GameObject("DebugPanel");
         _panel.transform.SetParent(canvasObj.transform, false);
         Image bg = _panel.AddComponent<Image>();

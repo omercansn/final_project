@@ -116,24 +116,29 @@ class SessionDB:
         # Each session can have at most one TLX response.
         self.conn.execute("""
             CREATE TABLE IF NOT EXISTS nasa_tlx (
-                id              INTEGER PRIMARY KEY AUTOINCREMENT,
-                session_id      INTEGER NOT NULL UNIQUE,
-                ts              TEXT    NOT NULL,
-                mental_demand   INTEGER,
-                physical_demand INTEGER,
-                temporal_demand INTEGER,
-                performance     INTEGER,
-                effort          INTEGER,
-                frustration     INTEGER,
-                music_effect    INTEGER,
+                id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id              INTEGER NOT NULL UNIQUE,
+                ts                      TEXT    NOT NULL,
+                difficulty_calibration  INTEGER,
+                stress_reflection       INTEGER,
+                adaptation_awareness    INTEGER,
+                emotion_accuracy        INTEGER,
+                behavior_accuracy       INTEGER,
+                music_effect            INTEGER,
                 FOREIGN KEY(session_id) REFERENCES sessions(id)
             )
         """)
-        # Migration: add music_effect column if the table already exists without it.
-        try:
-            self.conn.execute("ALTER TABLE nasa_tlx ADD COLUMN music_effect INTEGER")
-        except Exception:
-            pass
+        # Migration: ajouter les nouvelles colonnes si la table existe déjà.
+        for col in ("difficulty_calibration  INTEGER",
+                    "stress_reflection       INTEGER",
+                    "adaptation_awareness    INTEGER",
+                    "emotion_accuracy        INTEGER",
+                    "behavior_accuracy       INTEGER",
+                    "music_effect            INTEGER"):
+            try:
+                self.conn.execute(f"ALTER TABLE nasa_tlx ADD COLUMN {col}")
+            except Exception:
+                pass
         # Migration: add dda_* and score columns to sessions if they don't exist yet.
         for col in ("dda_accuracy INTEGER DEFAULT 1",
                     "dda_damage   INTEGER DEFAULT 1",
@@ -270,34 +275,34 @@ class SessionDB:
         session_id: int,
         scores: dict,
     ) -> None:
-        """Save the NASA-TLX questionnaire scores filled in by the player after death.
+        """Enregistrer les réponses au questionnaire d'évaluation après la mort du joueur.
 
         Args:
-            session_id: Session this questionnaire refers to.
-            scores: dict with keys mental_demand, physical_demand, temporal_demand,
-                    performance, effort, frustration, music_effect. Values are 1-3
-                    (1 = Low, 2 = Medium, 3 = High).
+            session_id: Identifiant de la session concernée.
+            scores: dict avec les clés difficulty_calibration, stress_reflection,
+                    adaptation_awareness, emotion_accuracy, behavior_accuracy,
+                    music_effect. Valeurs de 1 à 3 (1=Non/Facile, 2=Partiel/Idéal, 3=Oui/Difficile).
         """
         utc3 = timezone(timedelta(hours=3))
         ts = datetime.now(utc3).strftime("%Y-%m-%d %H:%M:%S")
         self.conn.execute(
             """INSERT OR REPLACE INTO nasa_tlx
-               (session_id, ts, mental_demand, physical_demand, temporal_demand,
-                performance, effort, frustration, music_effect)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               (session_id, ts,
+                difficulty_calibration, stress_reflection, adaptation_awareness,
+                emotion_accuracy, behavior_accuracy, music_effect)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 session_id, ts,
-                int(scores.get("mental_demand", 2)),
-                int(scores.get("physical_demand", 2)),
-                int(scores.get("temporal_demand", 2)),
-                int(scores.get("performance", 2)),
-                int(scores.get("effort", 2)),
-                int(scores.get("frustration", 2)),
+                int(scores.get("difficulty_calibration", 2)),
+                int(scores.get("stress_reflection", 2)),
+                int(scores.get("adaptation_awareness", 2)),
+                int(scores.get("emotion_accuracy", 2)),
+                int(scores.get("behavior_accuracy", 2)),
                 int(scores.get("music_effect", 2)),
             ),
         )
         self.conn.commit()
-        print(f"[SessionDB] NASA-TLX enregistré pour session #{session_id}.")
+        print(f"[SessionDB] Questionnaire enregistré pour session #{session_id}.")
 
     def end_session(self, session_id: int) -> None:
         """Marquer la fin d'une session.

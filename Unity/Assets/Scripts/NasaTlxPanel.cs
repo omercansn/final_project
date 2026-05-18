@@ -7,34 +7,43 @@ using UnityEngine.Networking;
 using UnityEngine.UI;
 
 /// <summary>
-/// NASA-TLX subjective workload questionnaire. Seven 3-point items (Low/Medium/High)
-/// covering mental, physical, temporal demand, performance, effort, frustration,
-/// and music/sound effect on experience. Submission posts to Python /nasa_tlx;
-/// ESC skips. OnComplete fires after submit or skip.
+/// Questionnaire de charge de travail subjectif NASA-TLX. Six items à 3 niveaux
+/// (Faible/Moyen/Élevé) couvrant la difficulté perçue, le stress, la conscience
+/// de l'adaptation, la précision émotionnelle, la précision comportementale et
+/// l'effet de la musique. La soumission envoie un POST à /nasa_tlx ; ESC ignore.
+/// OnComplete se déclenche après soumission ou abandon.
 /// </summary>
 public class NasaTlxPanel : MonoBehaviour
 {
-    /// <summary>Invoked once after the panel is dismissed (submit or skip).</summary>
+    /// <summary>Déclenché une seule fois après la fermeture du panneau (soumission ou abandon).</summary>
     public Action OnComplete;
 
     private struct Item
     {
         public string Key;
         public string LabelKey;
+        public string AnchorLow;
+        public string AnchorMid;
+        public string AnchorHigh;
     }
 
     private static readonly Item[] _items = new Item[]
     {
-        new Item { Key = "mental_demand",   LabelKey = "tlx.mental" },
-        new Item { Key = "physical_demand", LabelKey = "tlx.physical" },
-        new Item { Key = "temporal_demand", LabelKey = "tlx.temporal" },
-        new Item { Key = "performance",     LabelKey = "tlx.performance" },
-        new Item { Key = "effort",          LabelKey = "tlx.effort" },
-        new Item { Key = "frustration",     LabelKey = "tlx.frustration" },
-        new Item { Key = "music_effect",    LabelKey = "tlx.music_effect" },
+        new Item { Key = "difficulty_calibration", LabelKey = "tlx.difficulty",
+                   AnchorLow = "tlx.anchor.easy",        AnchorMid = "tlx.anchor.ideal",        AnchorHigh = "tlx.anchor.hard" },
+        new Item { Key = "stress_reflection",      LabelKey = "tlx.stress_reflection",
+                   AnchorLow = "tlx.anchor.no",          AnchorMid = "tlx.anchor.partial",       AnchorHigh = "tlx.anchor.yes" },
+        new Item { Key = "adaptation_awareness",   LabelKey = "tlx.adaptation_awareness",
+                   AnchorLow = "tlx.anchor.no",          AnchorMid = "tlx.anchor.partial",       AnchorHigh = "tlx.anchor.yes" },
+        new Item { Key = "emotion_accuracy",       LabelKey = "tlx.emotion_accuracy",
+                   AnchorLow = "tlx.anchor.no",          AnchorMid = "tlx.anchor.partial",       AnchorHigh = "tlx.anchor.yes" },
+        new Item { Key = "behavior_accuracy",      LabelKey = "tlx.behavior_accuracy",
+                   AnchorLow = "tlx.anchor.no",          AnchorMid = "tlx.anchor.partial",       AnchorHigh = "tlx.anchor.yes" },
+        new Item { Key = "music_effect",           LabelKey = "tlx.music_effect",
+                   AnchorLow = "tlx.anchor.low",         AnchorMid = "tlx.anchor.medium",        AnchorHigh = "tlx.anchor.high" },
     };
 
-    // 1 = Low, 2 = Medium, 3 = High. Default: 2 (Medium).
+    // 1 = Faible, 2 = Moyen, 3 = Élevé. Par défaut : 2 (Moyen).
     private readonly Dictionary<string, int> _ratings = new Dictionary<string, int>();
     private GameObject _root;
     private bool _completed;
@@ -100,7 +109,7 @@ public class NasaTlxPanel : MonoBehaviour
     }
 
     // -----------------------------------------------------------------------
-    //  UI
+    //  Interface utilisateur
     // -----------------------------------------------------------------------
 
     private void BuildUI()
@@ -126,7 +135,7 @@ public class NasaTlxPanel : MonoBehaviour
         bgRt.offsetMin = bgRt.offsetMax = Vector2.zero;
 
         const float CARD_W = 720f;
-        const float CARD_H = 600f;
+        const float CARD_H = 560f;
 
         GameObject card = new GameObject("Card");
         card.transform.SetParent(_root.transform, false);
@@ -147,34 +156,26 @@ public class NasaTlxPanel : MonoBehaviour
             13, new Color(0.72f, 0.72f, 0.72f), new Vector2(0, CARD_H / 2f - 60f),
             new Vector2(680, 22), TextAnchor.MiddleCenter, FontStyle.Italic);
 
-        float topY     = CARD_H / 2f - 100f;
-        float rowH     = 68f;   // enough for label + optional second line
-        float labelX   = -CARD_W / 2f + 170f;
-        float groupCX  = 155f;
-        float btnW     = 112f;
-        float btnH     = 32f;
-        float btnGap   = 6f;
+        float topY    = CARD_H / 2f - 100f;
+        float rowH    = 62f;
+        float labelX  = -CARD_W / 2f + 170f;
+        float groupCX = 155f;
+        float btnW    = 112f;
+        float btnH    = 32f;
+        float btnGap  = 6f;
 
-        string[] btnLabels = {
-            LocalizationManager.Get("tlx.anchor.low"),
-            LocalizationManager.Get("tlx.anchor.medium"),
-            LocalizationManager.Get("tlx.anchor.high"),
-        };
-
-        // Horizontal separator before music question
+        // Séparateur avant la dernière question (musique)
         int musicIdx = _items.Length - 1;
 
         for (int i = 0; i < _items.Length; i++)
         {
             float y = topY - i * rowH;
 
-            // Thin separator before the music question
             if (i == musicIdx)
             {
                 GameObject sep = new GameObject("Sep");
                 sep.transform.SetParent(card.transform, false);
-                Image sepImg = sep.AddComponent<Image>();
-                sepImg.color = new Color(0.4f, 0.4f, 0.5f, 0.3f);
+                sep.AddComponent<Image>().color = new Color(0.4f, 0.4f, 0.5f, 0.3f);
                 RectTransform sepRt = sep.GetComponent<RectTransform>();
                 sepRt.anchorMin = new Vector2(0.5f, 0.5f);
                 sepRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -183,12 +184,17 @@ public class NasaTlxPanel : MonoBehaviour
                 sepRt.sizeDelta = new Vector2(CARD_W - 60f, 1f);
             }
 
-            string key = _items[i].Key;
+            string[] anchors = {
+                LocalizationManager.Get(_items[i].AnchorLow),
+                LocalizationManager.Get(_items[i].AnchorMid),
+                LocalizationManager.Get(_items[i].AnchorHigh),
+            };
+
             AddText(card.transform, $"Lbl{i}", LocalizationManager.Get(_items[i].LabelKey),
                 14, Color.white, new Vector2(labelX, y), new Vector2(290, 40),
                 TextAnchor.MiddleLeft, FontStyle.Normal);
 
-            AddThreeButtons(card.transform, key, y, groupCX, btnW, btnH, btnGap, btnLabels);
+            AddThreeButtons(card.transform, _items[i].Key, y, groupCX, btnW, btnH, btnGap, anchors);
         }
 
         float btnY = -CARD_H / 2f + 46f;
@@ -269,7 +275,7 @@ public class NasaTlxPanel : MonoBehaviour
     }
 
     // -----------------------------------------------------------------------
-    //  Helpers
+    //  Fonctions utilitaires
     // -----------------------------------------------------------------------
 
     private static Text AddText(Transform parent, string objName, string content,

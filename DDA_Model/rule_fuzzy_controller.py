@@ -16,7 +16,7 @@ Améliorations v2 :
 from dataclasses import replace
 
 from config import PDDAConfig
-from schemas import DifficultyParams, TelemetryWindow
+from schemas import DifficultyParams, SignalFlags, TelemetryWindow
 
 
 class RuleFuzzyController:
@@ -40,6 +40,7 @@ class RuleFuzzyController:
         self,
         state: TelemetryWindow,
         current: DifficultyParams,
+        flags: SignalFlags | None = None,
     ) -> DifficultyParams:
         """Calculer les paramètres de difficulté suivants à partir de la télémétrie.
 
@@ -70,7 +71,7 @@ class RuleFuzzyController:
         else:
             # Calcul du score de stress composite (plus élevé = joueur en difficulté)
             # Adaptatif selon l'interface de Unity (toggles)
-            stress = PDDAConfig.get_dynamic_sigma(state, 0.0, 0.45, 0.30, 0.25)
+            stress = PDDAConfig.get_dynamic_sigma(state, 0.0, 0.45, 0.30, 0.25, flags=flags)
 
         # Déterminer la direction et l'amplitude d'ajustement
         if stress > 0.80:

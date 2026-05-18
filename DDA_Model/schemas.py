@@ -28,6 +28,22 @@ class TelemetryWindow:
 
 
 @dataclass
+class SignalFlags:
+    """Bascules de signaux par requête pour le calcul de sigma.
+
+    Transmises explicitement dans la chaîne du contrôleur pour éviter la
+    situation de compétition qui existait quand /decide mutait os.environ :
+    deux requêtes concurrentes avec des experiment_group différents pouvaient
+    lire les flags de l'autre et contaminer le calcul du stress.
+    """
+
+    use_camera: bool = False
+    use_accuracy: bool = True
+    use_damage: bool = True
+    use_ttk: bool = True
+
+
+@dataclass
 class DifficultyParams:
     """Paramètres de difficulté contrôlés par le PDDA à l'exécution.
 

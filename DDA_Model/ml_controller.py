@@ -19,7 +19,7 @@ import joblib
 import numpy as np
 
 from config import PDDAConfig
-from schemas import DifficultyParams, TelemetryWindow
+from schemas import DifficultyParams, SignalFlags, TelemetryWindow
 
 
 # Chemin par défaut du modèle exporté
@@ -38,6 +38,7 @@ class MLController:
         self,
         config: PDDAConfig,
         model_path: Path | None = None,
+        shared_bundle: dict | None = None,
     ):
         """Initialiser le contrôleur ML.
 
@@ -45,25 +46,35 @@ class MLController:
             config: Bornes et paramètres statiques du contrôle PDDA.
             model_path: Chemin optionnel vers le fichier .pkl du modèle.
                         Par défaut : DDA_Model/models/dda_model.pkl.
+            shared_bundle: Si fourni, on réutilise ce bundle déjà chargé
+                           au lieu de relire le .pkl. Permet à api_server
+                           de forker une instance par session sans recharger
+                           le modèle sklearn (qui est read-only en inférence).
 
         Raises:
-            FileNotFoundError: Si le fichier .pkl est introuvable.
+            FileNotFoundError: Si le fichier .pkl est introuvable et qu'aucun
+                               bundle partagé n'est fourni.
         """
         self.cfg = config
         self._model_path = model_path or _DEFAULT_MODEL_PATH
 
-        if not self._model_path.exists():
-            raise FileNotFoundError(
-                f"Modèle ML introuvable : {self._model_path}\n"
-                "Exécutez d'abord : python train_offline.py"
-            )
+        if shared_bundle is not None:
+            bundle = shared_bundle
+        else:
+            if not self._model_path.exists():
+                raise FileNotFoundError(
+                    f"Modèle ML introuvable : {self._model_path}\n"
+                    "Exécutez d'abord : python train_offline.py"
+                )
+            bundle = joblib.load(self._model_path)
 
-        # Charger le bundle exporté
-        bundle = joblib.load(self._model_path)
         self._model = bundle["model"]
         self._model_name: str = bundle["model_name"]
         self._feature_names: list[str] = bundle["feature_names"]
         self._target_names: list[str] = bundle["target_names"]
+        # Exposer le bundle chargé pour que api_server puisse forker des instances
+        # par session sans relire le .pkl depuis le disque.
+        self._bundle = bundle
 
         # Historique glissant pour les caractéristiques dérivées
         self._prev_damage: float = 0.0
@@ -78,6 +89,7 @@ class MLController:
         self,
         state: TelemetryWindow,
         current: DifficultyParams,
+        flags: SignalFlags | None = None,
     ) -> DifficultyParams:
         """Prédire les paramètres de difficulté via le modèle ML.
 
@@ -96,7 +108,7 @@ class MLController:
             sigma = 1.0
         else:
             # --- Calcul des caractéristiques dérivées ---
-            sigma = PDDAConfig.get_dynamic_sigma(state, 0.0, 0.45, 0.30, 0.25)
+            sigma = PDDAConfig.get_dynamic_sigma(state, 0.0, 0.45, 0.30, 0.25, flags=flags)
             
         delta_damage = state.damage_taken - self._prev_damage
 

@@ -189,6 +189,7 @@ public class PddaApiClient : MonoBehaviour
         }
         if (!string.IsNullOrEmpty(DeviceId))
             query.Add($"device_id={UnityWebRequest.EscapeURL(DeviceId)}");
+        query.Add($"experiment_group={PlayerPrefs.GetInt("ExperimentGroup", 2)}");
         if (query.Count > 0)
             startUrl += "?" + string.Join("&", query);
         

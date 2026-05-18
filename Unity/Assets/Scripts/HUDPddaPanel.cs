@@ -81,8 +81,8 @@ public class HUDPddaPanel : MonoBehaviour
         srt.sizeDelta = new Vector2(-20, 1);
         yPos -= 6;
 
-        // Body content is six lines: stats (×2), separator, then 3 meta lines.
-        // Sized to 6 × lineH so nothing overflows on the bottom edge.
+        // Le corps contient six lignes : stats (×2), séparateur, puis 3 lignes de méta.
+        // Dimensionné à 6 × lineH pour qu'aucun contenu ne déborde en bas.
         const int bodyLines = 6;
         pddaBodyText = CreateTextElement(
             container.transform,
@@ -167,8 +167,8 @@ public class HUDPddaPanel : MonoBehaviour
         }
 
         // Stress instantané basé sur la fenêtre glissante
-        // HUD ağırlıklarını güncelleyerek Backend ile senkronize ediyoruz
-        // (Hasara ağırlık veriyoruz: %50 Dmg, %28.5 TTK, %21.5 Acc)
+        // Poids du HUD synchronisés avec le backend
+        // (priorité aux dégâts : 50 % Dmg, 28,5 % TTK, 21,5 % Acc)
                 float sigma = meta != null
                         ? meta.sigma
                         : 0.50f * Mathf.Min(1f, dmg / 50f)

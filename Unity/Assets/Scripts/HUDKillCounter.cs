@@ -2,8 +2,9 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Top-right "KILLS: N" counter. Reads cumulative session kills directly
-/// from GameplayTelemetryCollector. Self-bootstraps; no scene wiring needed.
+/// Compteur "KILLS : N" en haut à droite. Lit les éliminations cumulées de session
+/// directement depuis GameplayTelemetryCollector. S'initialise automatiquement ;
+/// aucun câblage de scène nécessaire.
 /// </summary>
 public class HUDKillCounter : MonoBehaviour
 {
@@ -49,7 +50,7 @@ public class HUDKillCounter : MonoBehaviour
         CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
 
-        // Subtle background card
+        // Carte de fond discrète
         GameObject card = new GameObject("Card", typeof(RectTransform));
         card.transform.SetParent(canvasObj.transform, false);
         Image cardImg = card.AddComponent<Image>();
@@ -61,7 +62,7 @@ public class HUDKillCounter : MonoBehaviour
         crt.anchoredPosition = new Vector2(-15, -15);
         crt.sizeDelta = new Vector2(150, 36);
 
-        // Label text
+        // Texte du libellé
         GameObject txt = new GameObject("Label", typeof(RectTransform));
         txt.transform.SetParent(card.transform, false);
         _label = txt.AddComponent<Text>();

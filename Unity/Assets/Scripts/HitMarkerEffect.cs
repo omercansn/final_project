@@ -3,13 +3,13 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Crosshair hit feedback. Two variants:
-///   Flash(false) → small white "X" pulse on bullet hit
-///   Flash(true)  → larger red "X" pulse + flash on enemy kill
+/// Retour visuel du réticule sur impact. Deux variantes :
+///   Flash(false) → petite pulsation blanche "X" sur impact de balle
+///   Flash(true)  → grande pulsation rouge "X" + flash sur élimination ennemie
 ///
-/// Self-bootstraps in any gameplay scene. Call statically from anywhere.
-/// Subscribes to EnemyController.OnEnemyDied so kill flashes are automatic
-/// without touching WeaponController.
+/// S'initialise automatiquement dans toute scène de jeu. Appel statique possible
+/// depuis n'importe où. Abonné à EnemyController.OnEnemyDied pour les flashes
+/// d'élimination sans modifier WeaponController.
 /// </summary>
 public class HitMarkerEffect : MonoBehaviour
 {
@@ -118,12 +118,12 @@ public class HitMarkerEffect : MonoBehaviour
         rrt.anchorMin = rrt.anchorMax = new Vector2(0.5f, 0.5f);
         rrt.sizeDelta = new Vector2(40, 40);
 
-        // 4 short diagonal ticks like classic hit markers
+        // 4 traits diagonaux courts comme les hit markers classiques
         Vector2[] offsets = {
-            new Vector2( 10,  10),  // top-right
-            new Vector2(-10,  10),  // top-left
-            new Vector2( 10, -10),  // bottom-right
-            new Vector2(-10, -10),  // bottom-left
+            new Vector2( 10,  10),  // haut-droite
+            new Vector2(-10,  10),  // haut-gauche
+            new Vector2( 10, -10),  // bas-droite
+            new Vector2(-10, -10),  // bas-gauche
         };
         float[] rotations = { 45f, -45f, -45f, 45f };
         for (int i = 0; i < 4; i++)

@@ -432,39 +432,53 @@ public static class LocalizationManager
         // ─── NASA-TLX ───
         {
             "tlx.title",
-            new Entry("Questionnaire NASA-TLX", "NASA-TLX Questionnaire", "NASA-TLX Anketi")
+            new Entry("Questionnaire d'évaluation", "Evaluation Questionnaire", "Değerlendirme Anketi")
         },
         {
             "tlx.subtitle",
             new Entry(
-                "La difficulté était-elle bien calibrée ? Évaluez chaque aspect.",
-                "Was the difficulty well calibrated? Rate each aspect.",
-                "Zorluk iyi ayarlandı mı? Her bir kriteri değerlendirin."
+                "Évaluez la performance du système d'adaptation.",
+                "Rate the performance of the adaptive system.",
+                "Adaptasyon sisteminin performansını değerlendirin."
             )
         },
-        { "tlx.submit",       new Entry("Envoyer", "Submit", "Gönder") },
-        { "tlx.skip",         new Entry("Passer (ÉCHAP)", "Skip (ESC)", "Geç (ESC)") },
-        { "tlx.mental", new Entry("Charge mentale", "Mental demand", "Zihinsel yük") },
-        { "tlx.physical", new Entry("Charge physique", "Physical demand", "Fiziksel yük") },
-        { "tlx.temporal", new Entry("Pression temporelle", "Temporal demand", "Zaman baskısı") },
+        { "tlx.submit", new Entry("Envoyer", "Submit", "Gönder") },
+        { "tlx.skip",   new Entry("Passer (ÉCHAP)", "Skip (ESC)", "Geç (ESC)") },
         {
-            "tlx.performance",
-            new Entry("Performance ressentie", "Perceived performance", "Hissedilen performans")
+            "tlx.difficulty",
+            new Entry("La difficulté était-elle bien calibrée ?", "Was the difficulty well calibrated?", "Zorluk iyi ayarlandı mı?")
         },
-        { "tlx.effort", new Entry("Effort", "Effort", "Çaba") },
-        { "tlx.frustration", new Entry("Frustration", "Frustration", "Hayal kırıklığı") },
-        { "tlx.anchor.low",    new Entry("Faible", "Low",    "Düşük") },
-        { "tlx.anchor.medium", new Entry("Moyen",  "Medium", "Orta") },
-        { "tlx.anchor.high",   new Entry("Élevé",  "High",   "Yüksek") },
-        { "tlx.anchor.good",   new Entry("Bonne",  "Good",   "İyi") },
-        { "tlx.anchor.bad",    new Entry("Mauvaise", "Bad",  "Kötü") },
+        {
+            "tlx.emotion_accuracy",
+            new Entry("Le système a-t-il bien analysé vos émotions ?", "Did the system correctly analyse your emotions?", "Sistem duygu durumunuzu doğru analiz etti mi?")
+        },
+        {
+            "tlx.behavior_accuracy",
+            new Entry("Le système a-t-il bien analysé votre comportement ?", "Did the system correctly analyse your behaviour?", "Sistem oyun davranışınızı doğru analiz etti mi?")
+        },
         {
             "tlx.music_effect",
-            new Entry(
-                "Impact de la musique / sons sur l'expérience",
-                "Impact of music / sound effects on experience",
-                "Müzik / ses efektlerinin deneyime etkisi"
-            )
+            new Entry("Impact de la musique / sons sur l'expérience", "Impact of music / sound effects on experience", "Müzik / ses efektlerinin deneyime etkisi")
+        },
+        { "tlx.anchor.low",     new Entry("Faible",     "Low",      "Düşük") },
+        { "tlx.anchor.medium",  new Entry("Moyen",      "Medium",   "Orta") },
+        { "tlx.anchor.high",    new Entry("Élevé",      "High",     "Yüksek") },
+        { "tlx.anchor.no",      new Entry("Non",        "No",       "Hayır") },
+        { "tlx.anchor.partial", new Entry("Partiellement", "Partly","Kısmen") },
+        { "tlx.anchor.yes",     new Entry("Oui",        "Yes",      "Evet") },
+        { "tlx.anchor.easy",    new Entry("Trop facile","Too easy", "Çok kolay") },
+        { "tlx.anchor.ideal",   new Entry("Idéal",      "Ideal",    "İdeal") },
+        { "tlx.anchor.hard",    new Entry("Trop dur",   "Too hard", "Çok zor") },
+        { "tlx.anchor.rarely",  new Entry("Rarement",   "Rarely",   "Çok az") },
+        { "tlx.anchor.appropriate", new Entry("Approprié", "Appropriate", "Uygun") },
+        { "tlx.anchor.often",   new Entry("Souvent",    "Often",    "Çok sık") },
+        {
+            "tlx.stress_reflection",
+            new Entry("Le système a-t-il bien reflété votre niveau de stress ?", "Did the system correctly reflect your stress level?", "Sistem stres seviyenizi doğru yansıttı mı?")
+        },
+        {
+            "tlx.adaptation_awareness",
+            new Entry("Avez-vous perçu les changements de difficulté ?", "Were you aware of the difficulty changes?", "Zorluk değişimlerinin farkında mıydınız?")
         },
     };
 

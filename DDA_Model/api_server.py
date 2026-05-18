@@ -22,6 +22,7 @@ Analyse émotionnelle (Phase 3+) :
 
 import os
 import secrets
+import threading
 import time as _time_mod
 from pathlib import Path
 
@@ -31,7 +32,7 @@ from fastapi.security import APIKeyHeader
 from api_contract import DecideRequest, DecideResponse, DecisionModel, MetaModel
 from config import PDDAConfig
 from data_logger import DataLogger
-from schemas import DifficultyParams, TelemetryWindow
+from schemas import DifficultyParams, SignalFlags, TelemetryWindow
 from session_db import SessionDB
 from dotenv import load_dotenv
 
@@ -39,23 +40,100 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Origin-based protection: only browsers running on these domains can bootstrap
-# a session. If the env var is unset (local dev), every origin is accepted.
+# Protection par origine : seuls les navigateurs sur ces domaines peuvent
+# initialiser une session. Si la variable d'environnement est vide (dev local),
+# toute origine est acceptée.
 _RAW_ORIGINS = os.getenv("PDDA_ALLOWED_ORIGINS", "").strip()
 ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in _RAW_ORIGINS.split(",") if o.strip()]
 
-# In-memory session token store: {token: (session_id, expiry_unix)}
+# Stockage en mémoire des jetons de session : {jeton: (session_id, expiration_unix)}
+# Protégé par _token_lock car /start_session (écriture) et tous les points d'accès
+# authentifiés (lecture) y accèdent depuis le pool de threads FastAPI.
+# Les opérations sont courtes — émission / recherche / expiration — la contention est négligeable.
 _TOKEN_TTL_SECONDS = 7200  # 2h
 _session_tokens: dict[str, tuple[int, float]] = {}
+_token_lock = threading.Lock()
 
 TOKEN_HEADER_NAME = "X-Session-Token"
 token_header = APIKeyHeader(name=TOKEN_HEADER_NAME, auto_error=True)
 
+# --- Bornes de validation des entrées ---
+# Limites strictes sur les chaînes fournies par l'utilisateur pour protéger
+# la base de données et empêcher un client malveillant de gonfler la table
+# players avec des noms de plusieurs mégaoctets.
+_MAX_NICKNAME_LEN = 32
+_MAX_DEVICE_ID_LEN = 128
+
+# --- Limitation de débit pour /start_session (par IP, en mémoire) ---
+# /start_session est le seul point d'accès qui délivre des jetons d'auth sans
+# en exiger un, c'est donc la cible naturelle d'abus. On autorise un petit burst
+# (relances légitimes / boucles de redémarrage) mais on plafonne le débit continu.
+# Clé : IP du client — fenêtre glissante d'horodatages.
+_START_RATE_WINDOW_SEC = 60.0
+_START_RATE_MAX_REQUESTS = 10  # 10 starts / minute / IP
+_start_request_log: dict[str, list[float]] = {}
+_start_rate_lock = threading.Lock()
+
+
+def _client_ip(request: Request) -> str:
+    """IP client au mieux — respecte X-Forwarded-For du proxy nginx."""
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        # X-Forwarded-For : client, proxy1, proxy2 → le premier saut est le vrai client
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _enforce_start_rate_limit(request: Request) -> None:
+    """Rejeter la requête si cette IP a dépassé le quota start_session.
+
+    Balayage O(N) bon marché par appel ; N est borné par _START_RATE_MAX_REQUESTS,
+    le coût est donc constant en pratique.
+    """
+    ip = _client_ip(request)
+    now = _time_mod.time()
+    cutoff = now - _START_RATE_WINDOW_SEC
+
+    # Verrouiller toute la séquence lecture-vérification-écriture — sinon deux requêtes
+    # simultanées depuis la même IP pourraient toutes les deux voir len(hits) sous
+    # la limite et toutes les deux passer.
+    with _start_rate_lock:
+        hits = _start_request_log.get(ip, [])
+        hits = [t for t in hits if t >= cutoff]
+        if len(hits) >= _START_RATE_MAX_REQUESTS:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Trop de sessions demandees (>{_START_RATE_MAX_REQUESTS}/min). Reessayez plus tard.",
+            )
+        hits.append(now)
+        _start_request_log[ip] = hits
+
+        # Nettoyage opportuniste des IP inactives pour éviter la croissance non bornée du dictionnaire.
+        if len(_start_request_log) > 1024:
+            for k in list(_start_request_log.keys()):
+                if not _start_request_log[k] or _start_request_log[k][-1] < cutoff:
+                    _start_request_log.pop(k, None)
+
+
+def _sanitize_string(value: str | None, max_len: int) -> str | None:
+    """Supprimer les espaces et rejeter les entrées vides ou surdimensionnées."""
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > max_len:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Champ trop long (max {max_len} caracteres).",
+        )
+    return cleaned
+
 
 def _check_origin(request: Request) -> None:
-    """Reject requests whose Origin/Referer is not in the allow-list.
+    """Rejeter les requêtes dont l'Origin/Referer n'est pas dans la liste autorisée.
 
-    When PDDA_ALLOWED_ORIGINS is empty (local dev), the check is a no-op.
+    Quand PDDA_ALLOWED_ORIGINS est vide (dev local), la vérification est sans effet.
     """
     if not ALLOWED_ORIGINS:
         return
@@ -68,26 +146,28 @@ def _check_origin(request: Request) -> None:
 
 
 def _issue_token(session_id: int) -> str:
-    """Mint a cryptographically random session token bound to a session row."""
+    """Générer un jeton de session cryptographiquement aléatoire lié à une ligne de session."""
     token = secrets.token_urlsafe(32)
-    _session_tokens[token] = (session_id, _time_mod.time() + _TOKEN_TTL_SECONDS)
-    # Opportunistic cleanup of expired tokens to keep the dict small
     now = _time_mod.time()
-    for t, (_, exp) in list(_session_tokens.items()):
-        if exp < now:
-            _session_tokens.pop(t, None)
+    with _token_lock:
+        _session_tokens[token] = (session_id, now + _TOKEN_TTL_SECONDS)
+        # Nettoyage opportuniste des jetons expirés pour garder le dictionnaire compact
+        for t, (_, exp) in list(_session_tokens.items()):
+            if exp < now:
+                _session_tokens.pop(t, None)
     return token
 
 
 def get_session_token(token: str = Security(token_header)) -> int:
-    """Validate the X-Session-Token header and return the bound session_id."""
-    rec = _session_tokens.get(token)
-    if rec is None:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid session token")
-    sid, exp = rec
-    if _time_mod.time() > exp:
-        _session_tokens.pop(token, None)
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session token expired")
+    """Valider l'en-tête X-Session-Token et retourner le session_id associé."""
+    with _token_lock:
+        rec = _session_tokens.get(token)
+        if rec is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid session token")
+        sid, exp = rec
+        if _time_mod.time() > exp:
+            _session_tokens.pop(token, None)
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session token expired")
     return sid
 
 
@@ -98,6 +178,12 @@ cfg = PDDAConfig()                     # Configuration centralisée des seuils
 logger = DataLogger()                  # Journaliseur JSONL en ajout seul
 session_db = SessionDB()               # Base de données SQLite des sessions
 _current_session_id: int | None = None # ID de la session en cours
+
+# --- Drapeaux expérimentaux par session ---
+# Stocke les signaux actifs pour chaque session afin que le calcul de σ
+# respecte le groupe sélectionné par le joueur (caméra / comportement / combiné).
+# Format : {session_id: {"camera": bool, "dda_accuracy": bool, "dda_damage": bool, "dda_ttk": bool}}
+_session_flags: dict[int, dict] = {}
 
 # --- Calibration par session ---
 # Anciennement deux globales (_calibration_active / _calibration_end_time) qui
@@ -201,6 +287,133 @@ def _init_controller():
 
 controller, controller_id = _init_controller()
 
+
+# =====================================================================
+#  Q-tables par groupe (isolation de la conception de recherche)
+# =====================================================================
+# Chaque groupe expérimental dispose de sa PROPRE Q-table afin que
+# l'apprentissage du groupe 0 (caméra seule) ne soit pas contaminé par
+# les signaux de récompense du groupe 1 (comportement seul) ou du groupe 2
+# (combiné). Sinon la politique servie à une session caméra-seule serait
+# partiellement entraînée par des signaux comportementaux — méthodologiquement
+# incorrect quand la thèse compare les trois groupes.
+#
+# Les fichiers résident dans DDA_Model/models/q_table_g{0,1,2}_*.json.
+# Au démarrage :
+#   - si un fichier de groupe existe → le charger (préserve l'apprentissage cumulé)
+#   - sinon → initialiser avec les priors et sauvegarder immédiatement
+# Le fichier q_table.json hérité est laissé intact ; il peut être supprimé
+# manuellement une fois les nouveaux fichiers par groupe en usage.
+_GROUP_NAMES = {0: "camera", 1: "behaviour", 2: "combined"}
+_GROUP_QTABLE_PATHS: dict[int, Path] = {
+    g: Path(__file__).resolve().parent / "models" / f"q_table_g{g}_{name}.json"
+    for g, name in _GROUP_NAMES.items()
+}
+# Tableau numpy par groupe, partagé entre tous les forks actifs de ce groupe.
+_q_tables_by_group: dict[int, object] = {}
+
+
+def _init_per_group_qtables() -> None:
+    """Remplir _q_tables_by_group au démarrage du serveur. QL uniquement — sans effet pour ML / symbolique."""
+    if controller.__class__.__name__ != "QLearningController":
+        return
+    from ql_controller import QLearningController
+    for g, path in _GROUP_QTABLE_PATHS.items():
+        # Construction d'un contrôleur temporaire sur le chemin par groupe :
+        # charge le fichier existant ou initialise une table fraîche avec les priors
+        # (la logique charge-vs-init réside dans QLearningController.__init__).
+        tmp = QLearningController(
+            cfg,
+            qtable_path=path,
+            alpha=controller._alpha,
+            gamma=controller._gamma,
+            epsilon=controller._epsilon,
+            training_mode=controller._training_mode,
+        )
+        _q_tables_by_group[g] = tmp.q_table
+        if not path.exists():
+            tmp.save_qtable()  # Sauvegarder immédiatement les priors fraîchement initialisés
+        action = "chargée" if path.exists() else "initialisée"
+        print(f"[PDDA] Q-table groupe {g} ({_GROUP_NAMES[g]}) : {action} depuis {path.name}")
+
+
+_init_per_group_qtables()
+
+
+# =====================================================================
+#  Fork de contrôleur par session
+# =====================================================================
+# Le `controller` au niveau module est l'instance DE BASE : il contient les
+# artefacts d'apprentissage partagés (Q-table pour QL, bundle sklearn pour ML)
+# chargés depuis le disque une seule fois au démarrage. On N'APPELLE PLUS
+# son `decide()` directement.
+#
+# À la place, chaque session active obtient sa propre instance forkée qui partage
+# la référence à l'artefact d'apprentissage de la base mais dispose de son propre
+# état éphémère (EMA `_smoothed_sigma`, Q-learning `_prev_state_idx` / `_prev_action`,
+# compteurs d'hystérésis `_high_stress_count` / `_ceiling_hold_count` /
+# `_post_allege_cooldown`, ML `_prev_damage` / `_accuracy_history`,
+# symbolique `_cooldown_remaining`).
+#
+# Pourquoi : la conception précédente utilisait un contrôleur unique partagé entre
+# toutes les sessions, si bien que deux joueurs simultanés mélangeaient leur EMA /
+# prev_state / cooldowns — la récompense du joueur A était parfois créditée
+# au dernier (état, action) du joueur B dans la Q-table.
+_session_controllers: dict[int, object] = {}
+_session_controllers_lock = threading.Lock()
+
+
+def _build_session_controller(experiment_group: int):
+    """Construire un contrôleur par session qui partage l'artefact d'apprentissage
+    *par groupe* (Q-table pour QL, bundle de modèle pour ML) mais démarre avec
+    un état éphémère vierge. Chaque groupe expérimental est lié à sa propre
+    Q-table — les groupes 0, 1 et 2 évoluent indépendamment.
+    """
+    from rule_fuzzy_controller import RuleFuzzyController
+    # Imports tardifs pour ne pas inclure les modules ML / QL optionnels
+    # dans le graphe d'imports quand leurs dépendances sont absentes.
+    if controller.__class__.__name__ == "QLearningController":
+        from ql_controller import QLearningController
+        # Par défaut sur le groupe 2 (combiné) pour toute valeur de groupe inattendue —
+        # plus sûr que de faire planter la requête.
+        group = experiment_group if experiment_group in _GROUP_QTABLE_PATHS else 2
+        return QLearningController(
+            cfg,
+            qtable_path=_GROUP_QTABLE_PATHS[group],   # cible de sauvegarde par groupe
+            alpha=controller._alpha,
+            gamma=controller._gamma,
+            epsilon=controller._epsilon,
+            training_mode=controller._training_mode,
+            shared_q_table=_q_tables_by_group[group], # matrice partagée par groupe
+        )
+    if controller.__class__.__name__ == "MLController":
+        from ml_controller import MLController
+        return MLController(cfg, shared_bundle=getattr(controller, "_bundle", None))
+    # Le contrôleur symbolique a un état minimal, une instance fraîche est quasi-gratuite.
+    return RuleFuzzyController(cfg)
+
+
+def get_session_controller(session_id: int):
+    """Retourner le contrôleur de la session, en le créant à la demande.
+
+    Lit experiment_group depuis `_session_flags[session_id]` pour que
+    le fork soit lié à la bonne Q-table par groupe.
+    """
+    with _session_controllers_lock:
+        inst = _session_controllers.get(session_id)
+        if inst is None:
+            sess_flags = _session_flags.get(session_id, {})
+            group = sess_flags.get("experiment_group", 2)
+            inst = _build_session_controller(group)
+            _session_controllers[session_id] = inst
+        return inst
+
+
+def drop_session_controller(session_id: int) -> None:
+    """Libérer le contrôleur d'une session quand elle se termine."""
+    with _session_controllers_lock:
+        _session_controllers.pop(session_id, None)
+
 # --- Analyse émotionnelle optionnelle (Phase 3+) ---
 
 _EMOTION_ENV   = os.environ.get("PDDA_EMOTION",      "off").lower()
@@ -211,7 +424,7 @@ _emotion_active = False
 _emotion_mode = "off"  # "off" | "webcam" | "upload"
 
 if _EMOTION_ENV in ("on", "webcam"):
-    # Legacy local-webcam path — opens cv2 capture on the server itself.
+    # Chemin webcam local hérité — ouvre la capture cv2 sur le serveur lui-même.
     try:
         from emotion_analyzer import start_emotion_analyzer, emotion_state  # noqa: F401
 
@@ -222,8 +435,8 @@ if _EMOTION_ENV in ("on", "webcam"):
     except Exception as e:
         print(f"[PDDA] Échec de l'analyse émotionnelle ({e}) — désactivée")
 elif _EMOTION_ENV == "upload":
-    # Browser-camera path: frames are POSTed by the WebGL client. No cv2 /
-    # mediapipe / deepface imports happen here, so the server stays light.
+    # Chemin caméra navigateur : les frames sont envoyées via POST par le client WebGL.
+    # Aucun import cv2 / mediapipe / deepface ici, le serveur reste léger.
     from web_emotion import (  # noqa: F401
         start_emotion_analyzer as _start_web,
         get_session_state,
@@ -245,12 +458,12 @@ else:
 
 @app.get("/webcam_frame")
 def webcam_frame(session_id: int = Depends(get_session_token)) -> Response:
-    """Return the latest webcam frame as a JPEG image for the calling session.
+    """Retourner la dernière frame webcam en JPEG pour la session appelante.
 
-    Source depends on `_emotion_mode`:
-      - "webcam": the cv2 capture loop in emotion_analyzer.py
-      - "upload": the buffer fed by /upload_frame from the browser
-      - "off"   : 204 No Content
+    La source dépend de `_emotion_mode` :
+      - "webcam" : la boucle de capture cv2 dans emotion_analyzer.py
+      - "upload" : le tampon alimenté par /upload_frame depuis le navigateur
+      - "off"    : 204 Pas de contenu
     """
     if not _emotion_active:
         return Response(status_code=204)
@@ -270,21 +483,29 @@ def webcam_frame(session_id: int = Depends(get_session_token)) -> Response:
 
 @app.post("/upload_frame")
 async def upload_frame(request: Request, session_id: int = Depends(get_session_token)) -> dict:
-    """Accept a JPEG frame from the WebGL client (browser-camera mode).
+    """Accepter une frame JPEG du client WebGL (mode caméra navigateur).
 
-    The body is the raw JPEG bytes (Content-Type: image/jpeg). We deliberately
-    avoid multipart parsing to keep the request lightweight — Unity's
-    UploadHandlerRaw posts the bytes directly.
-    Each frame is stored in the per-session buffer so concurrent players
-    never overwrite each other's camera data.
+    Le corps est les octets JPEG bruts (Content-Type: image/jpeg). On évite
+    délibérément l'analyse multipart pour garder la requête légère — le
+    UploadHandlerRaw de Unity envoie les octets directement.
+    Chaque frame est stockée dans le tampon de la session pour que les joueurs
+    simultanés ne s'écrasent jamais les données caméra de l'autre.
     """
     if _emotion_mode != "upload":
         raise HTTPException(status_code=400, detail="Server is not in upload mode")
 
+    # Défense en profondeur : PddaCamera.jslib envoie toujours "image/jpeg",
+    # donc tout autre type provient d'un client malformé ou hostile.
+    # On ne tente pas d'analyser du non-JPEG — cv2.imdecode échouerait et
+    # gaspillerait des cycles.
+    content_type = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    if content_type != "image/jpeg":
+        raise HTTPException(status_code=415, detail="Content-Type must be image/jpeg")
+
     body = await request.body()
     if not body:
         raise HTTPException(status_code=400, detail="Empty frame")
-    if len(body) > 2 * 1024 * 1024:  # 2 MB safety cap
+    if len(body) > 2 * 1024 * 1024:  # 2 Mo limite de sécurité
         raise HTTPException(status_code=413, detail="Frame too large")
 
     feed_frame(body, session_id)
@@ -310,6 +531,7 @@ def start_session(
     nickname: str | None = None,
     device_id: str | None = None,
     force_new: bool = False,
+    experiment_group: int = 2,  # 0=caméra seule, 1=comportement seul, 2=combiné
 ) -> dict:
     """
     Initialiser une nouvelle session de jeu.
@@ -337,6 +559,12 @@ def start_session(
     comme avant : un bon joueur historique garde son spawn rapide / 8 ennemis.
     """
     _check_origin(request)
+    _enforce_start_rate_limit(request)
+
+    # Valider et tronquer les chaînes fournies par l'utilisateur avant toute
+    # écriture en BDD pour éviter des noms de plusieurs mégaoctets.
+    nickname = _sanitize_string(nickname, _MAX_NICKNAME_LEN)
+    device_id = _sanitize_string(device_id, _MAX_DEVICE_ID_LEN)
 
     global _current_session_id
     import time
@@ -346,11 +574,11 @@ def start_session(
     is_new = False
 
     # ── 1. RESTART ──────────────────────────────────────────────
-    # On a restart (player died and respawned), the previous session's
-    # player_id is by definition the same person — there's no need to redo
-    # face identification, which often fails because the player isn't yet
-    # facing the camera within the 3s timeout. This was the root cause of
-    # NULL player_id values across short restart sessions.
+    # Lors d'un restart (le joueur est mort et a réapparu), le player_id
+    # de la session précédente est par définition la même personne — inutile
+    # de refaire l'identification faciale, qui échoue souvent car le joueur
+    # ne fait pas encore face à la caméra dans le délai de 3s. C'était
+    # la cause première des valeurs player_id NULL dans les sessions courtes.
     if is_restart:
         last = session_db.get_last_sessions(5)
         for prev in last:
@@ -456,14 +684,30 @@ def start_session(
             is_new = True
             print(f"[PDDA] Nouveau joueur enregistre : {player_name} (id={player_id})")
 
+    # Mapper le groupe expérimental vers les drapeaux de signaux actifs
+    # 0 = caméra seule, 1 = comportement seul, 2 = combiné
+    _use_cam = _emotion_active and experiment_group != 1
+    _use_beh = experiment_group != 0
+
     # Créer la session en BDD
     _current_session_id = session_db.start_session(
-        camera_on=_emotion_active,
+        camera_on=_use_cam,
         player_id=player_id,
-        dda_accuracy=_USE_ACCURACY,
-        dda_damage=_USE_DAMAGE,
-        dda_ttk=_USE_TTK,
+        dda_accuracy=_use_beh,
+        dda_damage=_use_beh,
+        dda_ttk=_use_beh,
     )
+
+    # Stocker les drapeaux en mémoire pour le calcul de σ dans /decide.
+    # experiment_group est aussi conservé ici : il sert à router le fork
+    # de contrôleur vers la bonne Q-table par groupe.
+    _session_flags[_current_session_id] = {
+        "camera": _use_cam,
+        "dda_accuracy": _use_beh,
+        "dda_damage": _use_beh,
+        "dda_ttk": _use_beh,
+        "experiment_group": experiment_group,
+    }
 
     # Déclencher la calibration UNIQUEMENT pour la session courante (et seulement
     # si c'est un nouveau joueur). Avant on flippait un global → toutes les
@@ -477,10 +721,10 @@ def start_session(
             f"Calibration de 60s activee pour session "
             f"#{_current_session_id}."
         )
-    
-    # Mint a per-session token: the client uses this for every subsequent
-    # call instead of a static API key, so nothing sensitive is baked into
-    # the WebGL build.
+
+    # Émettre un jeton par session : le client l'utilise pour chaque appel
+    # suivant au lieu d'une clé API statique, rien de sensible n'est donc
+    # intégré dans le build WebGL.
     session_token = _issue_token(_current_session_id)
 
     # --- Cas restart (mort du joueur) : conserver la difficulté ---
@@ -494,13 +738,13 @@ def start_session(
             "initial_difficulty": None,  # Signal : ne rien changer
             "calibrating": session_calibrating
         }
-    
+
     # --- Premier lancement : calculer la difficulté initiale ---
     avg_stress = 0.5
     if player_id is not None:
         avg_stress = session_db.get_player_avg_stress(player_id=player_id, n=5)
         print(f"[PDDA] Joueur reconnu : {player_name} (Stress historique: {avg_stress:.3f})")
-    
+
     # Règles de difficulté initiale
     if is_new and not is_restart:
         # Pour la calibration d'un nouveau joueur : difficulté neutre standard
@@ -514,7 +758,7 @@ def start_session(
     else:
         # Neutre -> Moyen
         diff = {"spawn_interval": 2.0, "max_active_enemies": 6, "active_spawn_points": 3}
-        
+
     return {
         "status": "ok",
         "session_id": _current_session_id,
@@ -527,27 +771,65 @@ def start_session(
 
 @app.post("/end_session")
 def end_session(session_id: int = Depends(get_session_token), payload: dict | None = None) -> dict:
-    """Mark the current session as ended (sets ended_at timestamp).
+    """Marquer la session en cours comme terminée (définit l'horodatage ended_at).
 
-    Called by Unity from GameManager.PlayerDied() and from the pause-menu
-    Quit button so that closed sessions get a real ended_at instead of NULL.
+    Appelé par Unity depuis GameManager.PlayerDied() et depuis le bouton
+    Quitter du menu pause pour que les sessions fermées aient un vrai ended_at
+    plutôt que NULL.
     """
     session_db.end_session(session_id)
     _calibration_until.pop(session_id, None)
+
+    # Sauvegarder l'apprentissage dans la Q-table par groupe de cette session
+    # avant de libérer le fork. Le _qtable_path du fork est lié au fichier par
+    # groupe correct dans _build_session_controller, donc save_qtable écrit dans
+    # ex. q_table_g0_camera.json pour une session de groupe 0 — pas le fichier hérité.
+    with _session_controllers_lock:
+        sess_ctrl = _session_controllers.get(session_id)
+    if sess_ctrl is not None and hasattr(sess_ctrl, "save_qtable"):
+        try:
+            sess_ctrl.save_qtable()
+        except Exception as e:
+            print(f"[PDDA] save_qtable lors de end_session échoué : {e}")
+
+    _session_flags.pop(session_id, None)
+    drop_session_controller(session_id)
     if _emotion_mode == "upload":
         _cleanup_session_emotion(session_id)
     return {"status": "ok", "session_id": session_id}
 
 
+_TLX_KEYS = (
+    "difficulty_calibration",
+    "stress_reflection",
+    "adaptation_awareness",
+    "emotion_accuracy",
+    "behavior_accuracy",
+    "music_effect",
+)
+
+
 @app.post("/nasa_tlx")
 def nasa_tlx(payload: dict, session_id: int = Depends(get_session_token)) -> dict:
-    """Save the NASA-TLX questionnaire response submitted by Unity after death.
+    """Sauvegarder les réponses au questionnaire NASA-TLX soumises par Unity après la mort.
 
-    Expected payload keys (each integer 0-100):
-        mental_demand, physical_demand, temporal_demand,
-        performance, effort, frustration
+    Chaque champ doit être un entier dans {1, 2, 3} (Faible / Moyen / Élevé). Tout
+    champ hors limites est ramené à 2 (neutre) pour qu'un client malformé ne puisse
+    pas corrompre les tables d'analyse — la couche BDD met aussi 2 par défaut pour
+    les clés manquantes, mais on assainit ici pour la défense en profondeur.
     """
-    session_db.save_nasa_tlx(session_id, payload)
+    sanitised: dict[str, int] = {}
+    for key in _TLX_KEYS:
+        raw = payload.get(key, 2)
+        try:
+            v = int(raw)
+        except (TypeError, ValueError):
+            v = 2
+        if v < 1 or v > 3:
+            v = 2
+        sanitised[key] = v
+
+    session_db.save_nasa_tlx(session_id, sanitised)
     return {"status": "ok", "session_id": session_id}
 
 
@@ -586,6 +868,9 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
             )
         )
 
+    # Récupérer le contrôleur propre à cette session.
+    sess_ctrl = get_session_controller(session_id)
+
     # --- Gestion des morts répétées (Survival Time < 4.5s sur une fenêtre de 5.0s) ---
     if payload.state.survival_time < 4.5:
         # Joueur mort : allègement immédiat. On réduit de 2× le delta ennemis
@@ -598,12 +883,12 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
         enemies = max(cfg.min_active_enemies, min(cfg.max_active_enemies, enemies))
         spawns = max(cfg.min_active_spawn_points, min(cfg.max_active_spawn_points, spawns))
 
-        # Propager le gel post-allègement au contrôleur pour éviter la
-        # re-intensification immédiate après la mort (bug ping-pong).
-        if hasattr(controller, '_post_allege_cooldown'):
-            controller._post_allege_cooldown = max(
-                getattr(controller, '_post_allege_cooldown', 0),
-                getattr(controller, '_post_allege_freeze', 3),
+        # Propager le gel post-allègement au contrôleur de CETTE session
+        # (pas au base global, sinon on contaminerait les autres joueurs).
+        if hasattr(sess_ctrl, '_post_allege_cooldown'):
+            sess_ctrl._post_allege_cooldown = max(
+                getattr(sess_ctrl, '_post_allege_cooldown', 0),
+                getattr(sess_ctrl, '_post_allege_freeze', 3),
             )
 
         return DecideResponse(
@@ -620,11 +905,27 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
             )
         )
 
+    # Appliquer les drapeaux expérimentaux de la session courante.
+    # IMPORTANT : on construit un SignalFlags local et on le passe explicitement
+    # au contrôleur. Avant on mutait os.environ pendant la requête puis on
+    # restaurait — race condition garantie dès qu'il y avait deux joueurs
+    # simultanés (les flags du premier joueur étaient lus par le second pendant
+    # la fenêtre où l'environnement était modifié). Le bug s'est manifesté
+    # quand le prof et l'étudiant ont testé simultanément : les deux caméras
+    # remontaient mais la σ du second était calculée avec les flags du premier.
+    sess_flags = _session_flags.get(session_id, {})
+    flags = SignalFlags(
+        use_camera=sess_flags.get("camera", _emotion_active),
+        use_accuracy=sess_flags.get("dda_accuracy", _USE_ACCURACY),
+        use_damage=sess_flags.get("dda_damage", _USE_DAMAGE),
+        use_ttk=sess_flags.get("dda_ttk", _USE_TTK),
+    )
+
     # Convertir la charge utile Pydantic en structures internes
     current_valence = 0.5
-    if _emotion_active and _emotion_mode == "upload":
+    if flags.use_camera and _emotion_mode == "upload":
         current_valence = get_session_state(session_id).get_valence()
-    elif _emotion_active and _emotion_mode == "webcam":
+    elif flags.use_camera and _emotion_mode == "webcam":
         from emotion_analyzer import emotion_state as _es
         current_valence = _es.get_valence()
 
@@ -641,15 +942,18 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
         active_spawn_points=payload.current_difficulty.active_spawn_points,
     )
 
-    # Calculer la décision via le contrôleur actif
-    decided = controller.decide(state, current)
+    # Calculer la décision via le contrôleur DE CETTE SESSION (état EMA,
+    # prev_state, cooldowns isolés). La Q-table sous-jacente est partagée
+    # avec les autres sessions actives — c'est l'apprentissage qui doit
+    # rester global, pas l'historique éphémère.
+    decided = sess_ctrl.decide(state, current, flags=flags)
 
     # Calculer le stress pour le logging (EMA state géré par le contrôleur)
-    if hasattr(controller, '_smoothed_sigma'):
-        sigma = controller._smoothed_sigma
+    if hasattr(sess_ctrl, '_smoothed_sigma'):
+        sigma = sess_ctrl._smoothed_sigma
     else:
         from ql_controller import compute_sigma
-        sigma, _ = compute_sigma(state, 0.5)
+        sigma, _ = compute_sigma(state, 0.5, flags=flags)
 
     # Construire l'enregistrement de journal
     log_entry = {
@@ -667,12 +971,14 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
     }
 
     meta_dict = {"controller": controller_id}
-    if hasattr(controller, "last_decision_info"):
-        meta_dict.update(controller.last_decision_info)
-        log_entry.update(controller.last_decision_info)
+    if hasattr(sess_ctrl, "last_decision_info"):
+        meta_dict.update(sess_ctrl.last_decision_info)
+        log_entry.update(sess_ctrl.last_decision_info)
 
-    # Ajouter la valence émotionnelle si l'analyseur est actif
-    if _emotion_active:
+    # Ajouter la valence émotionnelle si la caméra est active pour cette session.
+    # On utilise flags.use_camera (per-session) et non _emotion_active (process-wide)
+    # pour que les logs reflètent ce qui a vraiment compté dans le σ de cette session.
+    if flags.use_camera:
         log_entry["valence"] = current_valence
 
     # Ajouter les données cumulatives de session si présentes
@@ -694,9 +1000,9 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
             score=payload.session.score,
         )
 
-    # Per-window granular log: required to reproduce the flow-zone /
-    # action-distribution / ΔQ confidence charts from the third report.
-    info = getattr(controller, "last_decision_info", {}) or {}
+    # Journal granulaire par fenêtre : nécessaire pour reproduire les graphiques
+    # zone de flow / distribution des actions / confiance ΔQ du troisième rapport.
+    info = getattr(sess_ctrl, "last_decision_info", {}) or {}
     try:
         session_db.log_decision_window(
             session_id,
@@ -710,7 +1016,7 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
             damage_taken=payload.state.damage_taken,
             time_to_kill=payload.state.time_to_kill,
             survival_time=payload.state.survival_time,
-            valence=current_valence if _emotion_active else None,
+            valence=current_valence if flags.use_camera else None,
             before=payload.current_difficulty.model_dump(),
             after={
                 "spawn_interval": decided.spawn_interval,
@@ -730,11 +1036,11 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
         sess_acc = f" | S.acc={payload.session.accuracy:.2f} S.kills={payload.session.kills}"
 
     valence_str = ""
-    if _emotion_active and _emotion_mode == "upload":
+    if flags.use_camera and _emotion_mode == "upload":
         sess_state = get_session_state(session_id)
         face = "Y" if sess_state.face_detected else "N"
         valence_str = f" | valence={current_valence:.2f} face={face}"
-    elif _emotion_active and _emotion_mode == "webcam":
+    elif flags.use_camera and _emotion_mode == "webcam":
         from emotion_analyzer import emotion_state as _es
         face = "Y" if _es.face_detected else "N"
         valence_str = f" | valence={current_valence:.2f} face={face}"
@@ -761,4 +1067,3 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
         ),
         meta=MetaModel(**meta_dict),
     )
-

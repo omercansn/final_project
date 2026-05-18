@@ -281,13 +281,14 @@ for label, cond in GROUP_DEFS:
 
 # Comparaison NASA-TLX par groupe
 print(f"\n── Moyennes NASA-TLX par groupe ──")
-print(f"{'Groupe':<20} {'N':>4} {'Mental':>7} {'Physiq':>7} {'Temps':>7} {'Perf':>7} {'Effort':>7} {'Frustr':>7} {'Musiq':>7}")
-print("-" * 78)
+print(f"{'Groupe':<20} {'N':>4} {'Difficulté':>11} {'Stress':>7} {'Adapt.':>7} {'Émotion':>8} {'Comport.':>9} {'Musique':>8}")
+print("-" * 77)
 
 for label, cond in GROUP_DEFS:
     rows = conn.execute(f"""
-        SELECT t.mental_demand, t.physical_demand, t.temporal_demand,
-               t.performance, t.effort, t.frustration, t.music_effect
+        SELECT t.difficulty_calibration, t.stress_reflection,
+               t.adaptation_awareness, t.emotion_accuracy,
+               t.behavior_accuracy, t.music_effect
         FROM nasa_tlx t
         JOIN sessions s ON t.session_id = s.id
         WHERE {cond} AND s.windows >= 5 AND s.survival_s >= 20
@@ -303,13 +304,12 @@ for label, cond in GROUP_DEFS:
         return sum(vals) / len(vals) if vals else 0.0
 
     print(f"{label:<20} {n:>4} "
-          f"{avg_col('mental_demand'):>7.1f} "
-          f"{avg_col('physical_demand'):>7.1f} "
-          f"{avg_col('temporal_demand'):>7.1f} "
-          f"{avg_col('performance'):>7.1f} "
-          f"{avg_col('effort'):>7.1f} "
-          f"{avg_col('frustration'):>7.1f} "
-          f"{avg_col('music_effect'):>7.1f}")
+          f"{avg_col('difficulty_calibration'):>11.1f} "
+          f"{avg_col('stress_reflection'):>7.1f} "
+          f"{avg_col('adaptation_awareness'):>7.1f} "
+          f"{avg_col('emotion_accuracy'):>8.1f} "
+          f"{avg_col('behavior_accuracy'):>9.1f} "
+          f"{avg_col('music_effect'):>8.1f}")
 
 # Variance de sigma par groupe (stabilité du DDA)
 print(f"\n── Variance de sigma par groupe (stabilité du DDA) ──")

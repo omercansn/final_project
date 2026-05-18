@@ -93,11 +93,11 @@ public class PddaServerLauncher : MonoBehaviour
         Status = ServerStatus.Starting;
         StatusMessage = "Démarrage du serveur PDDA...";
 
-        // Resolve the DDA_Model directory.
-        //  - Editor: sibling of the Unity project root (../../DDA_Model from Assets/)
-        //  - Built Player: shipped inside StreamingAssets/DDA_Model
-        // Try the editor layout first; fall back to StreamingAssets so the
-        // built game works without any manual setup.
+        // Résoudre le chemin du dossier DDA_Model.
+        //  - Éditeur : frère du dossier racine Unity (../../DDA_Model depuis Assets/)
+        //  - Build livré : inclus dans StreamingAssets/DDA_Model
+        // On essaie d'abord la disposition éditeur ; fallback sur StreamingAssets
+        // pour que le build fonctionne sans configuration manuelle.
         string editorPath = Path.GetFullPath(
             Path.Combine(Application.dataPath, "..", "..", "DDA_Model"));
         string streamingPath = Path.Combine(Application.streamingAssetsPath, "DDA_Model");
