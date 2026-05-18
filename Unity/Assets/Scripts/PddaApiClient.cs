@@ -83,8 +83,8 @@ public class PddaApiClient : MonoBehaviour
 
     public static MetaPayload LastMeta { get; private set; }
 
-    /// <summary>Called by CalibrationSceneManager after calibration completes so
-    /// SampleScene performs a fresh /start_session (face already registered).</summary>
+    /// <summary>Appelé par CalibrationSceneManager après la fin de la calibration pour que
+    /// SampleScene effectue un nouveau /start_session (visage déjà enregistré).</summary>
     public static void ResetSessionFlag() { _sessionInitialized = false; }
 
 
@@ -100,8 +100,8 @@ public class PddaApiClient : MonoBehaviour
         if (telemetryCollector.DecisionWindowSeconds > 0f)
             decisionIntervalSeconds = telemetryCollector.DecisionWindowSeconds;
 
-        // Skip API initialization entirely if we are in the calibration scene 
-        // to prevent false "Restarts" and duplicate sessions from being created.
+        // Ignorer entièrement l'initialisation de l'API en scène de calibration
+        // pour éviter les faux "Restarts" et la création de sessions en double.
         if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "CalibrationScene")
         {
             Debug.Log(
@@ -123,8 +123,8 @@ public class PddaApiClient : MonoBehaviour
     private IEnumerator LoadConfigFromEnv()
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
-        // No secrets shipped with the build: only the public URL is hardcoded.
-        // The session token comes back from /start_session at runtime.
+        // Aucun secret embarqué dans le build : seule l'URL publique est en dur.
+        // Le jeton de session est retourné par /start_session à l'exécution.
         ServerBaseUrl = "https://pdda.servequake.com";
         decideUrl = "https://pdda.servequake.com/decide";
         yield return null;
@@ -151,8 +151,8 @@ public class PddaApiClient : MonoBehaviour
     }
     private IEnumerator InitializeSession()
     {
-        // Resolve the persistent device id once per session — this is the
-        // primary identity key on the server side now.
+        // Résoudre l'identifiant persistant de l'appareil une fois par session —
+        // c'est désormais la clé d'identité principale côté serveur.
         if (string.IsNullOrEmpty(DeviceId))
             DeviceId = ResolveDeviceId() ?? "";
 
@@ -171,7 +171,7 @@ public class PddaApiClient : MonoBehaviour
             if (!string.IsNullOrEmpty(nickname))
                 query.Add($"nickname={UnityWebRequest.EscapeURL(nickname)}");
 
-            // "Demarrer comme nouveau joueur" : le menu pose ce flag avant
+            // « Démarrer comme nouveau joueur » : le menu pose ce flag avant
             // de charger la scene. On regenere localement le device_id pour
             // qu'aucun lookup ne tombe sur l'ancienne fiche, puis on demande
             // au serveur de creer une nouvelle fiche meme si la camera matche.
@@ -202,23 +202,24 @@ public class PddaApiClient : MonoBehaviour
                 request.downloadHandler.text
             );
 
-            // Persist the per-session token so every other endpoint can be reached.
+            // Persister le jeton de session pour que tous les autres endpoints soient accessibles.
             if (response != null && !string.IsNullOrEmpty(response.session_token))
             {
                 SessionToken = response.session_token;
 
-                // If the player consented to camera analysis at the menu, start
-                // the browser-side capture loop now that we have a token.
-                if (PlayerPrefs.GetInt("CameraConsent", 0) == 1
-                    && !PddaWebCamera.IsActive)
+                // Si le joueur a consenti à la caméra, démarrer (ou redémarrer après
+                // une mort) la capture navigateur avec le nouveau jeton de session.
+                // StopCapture() d'abord pour que le JS rebinde le nouveau jeton.
+                if (PlayerPrefs.GetInt("CameraConsent", 0) == 1)
                 {
                     string uploadUrl = ServerBaseUrl.TrimEnd('/') + "/upload_frame";
-                    PddaWebCamera.StartCapture(
-                        uploadUrl,
-                        SessionToken,
-                        2000
-                    );
-                    Debug.Log("[PDDA] Browser camera capture demandée.");
+                    if (PddaWebCamera.IsActive)
+                    {
+                        // Arrêt avec l'ancien jeton, redémarrage avec le nouveau.
+                        PddaWebCamera.StopCapture();
+                    }
+                    PddaWebCamera.StartCapture(uploadUrl, SessionToken, 2000);
+                    Debug.Log("[PDDA] Capture caméra navigateur (re)démarrée.");
                 }
             }
 
@@ -232,12 +233,12 @@ public class PddaApiClient : MonoBehaviour
                 }
             }
 
-            // Appliquer la difficulté initiale UNIQUEMENT au premier lancement
+            // Appliquer la difficulté initiale uniquement au premier lancement
             if (!_sessionInitialized && response != null && response.initial_difficulty != null)
             {
                 Debug.Log(
-                    $"[PDDA] Joueur identifie : {response.player.name}. "
-                    + "Configuration initiale appliquee."
+                    $"[PDDA] Joueur identifié : {response.player.name}. "
+                    + "Configuration initiale appliquée."
                 );
                 spawnSettings.ApplyDecision(
                     response.initial_difficulty.spawn_interval,

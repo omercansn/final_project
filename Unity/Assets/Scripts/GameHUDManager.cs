@@ -80,6 +80,9 @@ public class GameHUDManager : MonoBehaviour
             mainCanvas.transform,
             panelBgColor
         );
+        gameObject.AddComponent<HUDLivesDisplay>().Initialize(
+            mainCanvas.transform
+        );
 
         // Indicateurs de direction des ennemis
         if (gameObject.GetComponent<EnemyDirectionIndicator>() == null)

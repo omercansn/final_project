@@ -7,10 +7,12 @@ using UnityEngine.UI;
 public class HUDDeathScreen : MonoBehaviour
 {
     private GameObject deathPanel;
+    private Text deathTitleLabel;
     private Text deathStatsText;
     private Text deathRestartText;
     private Color dangerColor;
     private Color accentColor;
+    private bool _lastGameOverState = false;
 
     public void Initialize(Transform parent, Color danger, Color accent)
     {
@@ -27,7 +29,7 @@ public class HUDDeathScreen : MonoBehaviour
         Image bg = deathPanel.AddComponent<Image>();
         bg.color = new Color(0.02f, 0f, 0.05f, 0.85f);
 
-        Text deathTitleText = CreateTextElement(
+        deathTitleLabel = CreateTextElement(
             deathPanel.transform,
             "DeathTitle",
             LocalizationManager.Get("death.title"),
@@ -35,7 +37,7 @@ public class HUDDeathScreen : MonoBehaviour
             dangerColor,
             TextAnchor.MiddleCenter
         );
-        RectTransform ttRt = deathTitleText.GetComponent<RectTransform>();
+        RectTransform ttRt = deathTitleLabel.GetComponent<RectTransform>();
         ttRt.anchorMin = new Vector2(0.1f, 0.55f);
         ttRt.anchorMax = new Vector2(0.9f, 0.7f);
         ttRt.offsetMin = ttRt.offsetMax = Vector2.zero;
@@ -50,7 +52,7 @@ public class HUDDeathScreen : MonoBehaviour
         );
         deathStatsText.supportRichText = true;
         RectTransform dsRt = deathStatsText.GetComponent<RectTransform>();
-        // Wider band so the multi-line stats block fits side-by-side aligned text.
+        // Bande plus large pour accueillir le bloc de stats multi-lignes aligné.
         dsRt.anchorMin = new Vector2(0.20f, 0.30f);
         dsRt.anchorMax = new Vector2(0.80f, 0.55f);
         dsRt.offsetMin = dsRt.offsetMax = Vector2.zero;
@@ -62,17 +64,13 @@ public class HUDDeathScreen : MonoBehaviour
         // Rebuild localized labels when the language changes.
         LocalizationManager.OnLanguageChanged += () =>
         {
-            if (deathTitleText != null)
-            {
-                deathTitleText.text = LocalizationManager.Get("death.title");
-            }
-            if (deathRestartText != null)
-            {
-                deathRestartText.text = LocalizationManager.Get("death.restart");
-            }
             if (deathPanel != null && deathPanel.activeSelf)
             {
-                deathStatsText.text = BuildStatsText();
+                var gm = GameManager.Instance;
+                bool go = gm != null && gm.isGameOver;
+                RefreshDeathPanel(go, gm);
+                if (deathStatsText != null)
+                    deathStatsText.text = BuildStatsText();
             }
         };
         RectTransform drRt = deathRestartText.GetComponent<RectTransform>();
@@ -87,16 +85,26 @@ public class HUDDeathScreen : MonoBehaviour
     {
         if (deathPanel == null) return;
 
-        bool isGameOver = GameManager.Instance != null && GameManager.Instance.isGameOver;
+        var gm = GameManager.Instance;
+        bool isGameOver = gm != null && gm.isGameOver;
+        bool isRespawning = gm != null && gm.IsRespawning;
+        bool showPanel = isGameOver || isRespawning;
 
-        if (isGameOver && !deathPanel.activeSelf)
+        if (showPanel && !deathPanel.activeSelf)
         {
             deathPanel.SetActive(true);
-            deathStatsText.text = BuildStatsText();
+            RefreshDeathPanel(isGameOver, gm);
+            _lastGameOverState = isGameOver;
         }
-        else if (!isGameOver && deathPanel.activeSelf)
+        else if (!showPanel && deathPanel.activeSelf)
         {
             deathPanel.SetActive(false);
+        }
+        else if (deathPanel.activeSelf && isGameOver != _lastGameOverState)
+        {
+            // State changed from respawn to game over — refresh labels.
+            RefreshDeathPanel(isGameOver, gm);
+            _lastGameOverState = isGameOver;
         }
 
         if (deathPanel.activeSelf && deathRestartText != null)
@@ -105,6 +113,33 @@ public class HUDDeathScreen : MonoBehaviour
             Color c = deathRestartText.color;
             c.a = alpha;
             deathRestartText.color = c;
+        }
+    }
+
+    private void RefreshDeathPanel(bool isGameOver, GameManager gm)
+    {
+        if (deathTitleLabel != null)
+        {
+            deathTitleLabel.text = isGameOver
+                ? LocalizationManager.Get("death.gameover.title")
+                : LocalizationManager.Get("death.life.lost");
+            deathTitleLabel.color = isGameOver ? dangerColor : new Color(1f, 0.65f, 0f, 1f);
+        }
+
+        if (deathStatsText != null)
+            deathStatsText.text = BuildStatsText();
+
+        if (deathRestartText != null)
+        {
+            if (isGameOver)
+            {
+                deathRestartText.text = LocalizationManager.Get("death.gameover.hint");
+            }
+            else
+            {
+                int lives = gm != null ? gm.LivesRemaining : 0;
+                deathRestartText.text = LocalizationManager.Format("death.respawn.hint", lives);
+            }
         }
     }
 
@@ -168,8 +203,14 @@ public class HUDDeathScreen : MonoBehaviour
         string lblPrec  = LocalizationManager.Get("death.precision");
         string lblDmg   = LocalizationManager.Get("death.damage");
         string lblTtk   = LocalizationManager.Get("death.ttk");
+        string lblLives = LocalizationManager.Get("death.lives");
+        var gm = GameManager.Instance;
+        int livesLeft = gm != null ? gm.LivesRemaining : 0;
+        int maxLives  = gm != null ? gm.maxLives : 3;
+        string livesLine = $"{lblLives,-18}: {livesLeft} / {maxLives}";
         return string.Join(
             "\n",
+            livesLine,
             $"{lblSurv,-18}: {min:00}:{sec:00}",
             $"{lblKills,-18}: {kills}",
             $"{lblShots,-18}: {hits} / {shots}    ({lblPrec} {acc * 100f:F1}%)",

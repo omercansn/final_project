@@ -19,6 +19,17 @@ public class GameManager : MonoBehaviour
     public bool isGameOver = false;
     public bool isCalibrating = false;
 
+    [Header("Vies")]
+    public int maxLives = 4;
+    // Statique : survit aux rechargements de scène (respawn) mais est
+    // réinitialisé au démarrage d'une nouvelle session complète.
+    private static int _livesRemaining = 3;
+    private static bool _livesInitialized = false;
+    public int LivesRemaining => _livesRemaining;
+    public bool IsRespawning { get; private set; } = false;
+    private const float RespawnDelay = 3f;
+    private bool _tlxTriggered = false;
+
     [Header("Références")]
     public CameraStateController cameraState;
     public EnemySpawnManager spawnManager;
@@ -53,6 +64,14 @@ public class GameManager : MonoBehaviour
         sessionStartTime = Time.time;
         isGameOver = false;
 
+        // Ne réinitialiser les vies qu'au début d'une vraie nouvelle partie,
+        // pas lors d'un rechargement de scène (respawn après mort).
+        if (!_livesInitialized)
+        {
+            _livesRemaining = 3; // On commence toujours avec 3 vies, le max (4) est atteignable via pickup
+            _livesInitialized = true;
+        }
+
         // Recherche automatique des dépendances si non assignées dans l'inspecteur
         if (cameraState == null)
             cameraState = FindFirstObjectByType<CameraStateController>();
@@ -81,7 +100,7 @@ public class GameManager : MonoBehaviour
         {
             // Mettre à jour le temps de survie tant que la partie est active
             survivalTime = Time.time - sessionStartTime;
-            // NEW: If we are in CalibrationScene and 60 seconds have passed, load the main game
+            // Calibration terminée après 60s : charger la scène de jeu principale.
             if (isCalibrating
                 && survivalTime >= 60f
                 && SceneManager.GetActiveScene().name == "CalibrationScene")
@@ -90,59 +109,85 @@ public class GameManager : MonoBehaviour
                 SceneManager.LoadScene("SampleScene");
             }
         }
-        else
+        else if (!_tlxTriggered)
         {
-            // Attendre l'appui sur Espace ou Entrée pour redémarrer (New Input System)
-            bool restartPressed = Keyboard.current != null
+            // Game Over définitif : attendre [ESPACE] ou [ENTRÉE] → ouvrir TLX
+            bool confirmPressed = Keyboard.current != null
                 && (Keyboard.current.spaceKey.wasPressedThisFrame
                     || Keyboard.current.enterKey.wasPressedThisFrame);
 
-            if (restartPressed)
+            if (confirmPressed)
             {
-                RestartSession();
+                _tlxTriggered = true;
+                if (InGameMenuManager.Instance != null)
+                    InGameMenuManager.Instance.ShowTlxThenQuitToMainMenu();
+                else
+                    ReturnToMainMenu();
             }
         }
     }
 
     /// <summary>
     /// Appelée par PlayerHealth lorsque le joueur meurt.
-    /// Arrête l'apparition, bascule la caméra et déverrouille le curseur.
+    /// Décrémente les vies restantes. Si des vies restent, relance le joueur
+    /// après RespawnDelay secondes. Sinon, déclenche le Game Over définitif.
     /// </summary>
     public void PlayerDied()
     {
-        if (isGameOver) return; // Empêcher un double déclenchement
-        
-        isGameOver = true;
-        
-        // Arrêter l'apparition des ennemis
-        if (spawnManager != null)
-        {
-            spawnManager.StopSpawning();
-        }
+        if (isGameOver || IsRespawning) return;
 
-        // Basculer vers la caméra de mort
-        if (cameraState != null)
-        {
-            cameraState.SetDeathCamera();
-        }
+        _livesRemaining--;
+        Debug.Log($"[GameManager] Vie perdue. Vies restantes : {_livesRemaining}/{maxLives}");
 
-        // Adaptif müziği keser, loopsuz death müziğini çalar.
+        // Stopper la musique de jeu et jouer la musique de mort à chaque vie perdue
         AudioManager.Instance?.PlayDeathMusic();
 
-        // Déverrouiller le curseur pour permettre d'éventuels boutons UI
+        if (_livesRemaining <= 0)
+        {
+            TriggerGameOver();
+        }
+        else
+        {
+            // Respawn : afficher brièvement la caméra de mort puis relancer
+            IsRespawning = true;
+            if (cameraState != null) cameraState.SetDeathCamera();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            StartCoroutine(RespawnAfterDelay());
+        }
+    }
+
+    private IEnumerator RespawnAfterDelay()
+    {
+        yield return new WaitForSeconds(RespawnDelay);
+        IsRespawning = false;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    /// <summary>
+    /// Fin de partie définitive (plus de vies). Notifie le serveur, attend
+    /// l'input du joueur puis retourne au menu principal.
+    /// </summary>
+    private void TriggerGameOver()
+    {
+        isGameOver = true;
+
+        if (spawnManager != null)
+            spawnManager.StopSpawning();
+
+        if (cameraState != null)
+            cameraState.SetDeathCamera();
+
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
-        Debug.Log($"SESSION TERMINÉE. Temps de survie total : {survivalTime:F2} secondes.");
-        Debug.Log("Appuyez sur [ESPACE] ou [ENTRÉE] pour redémarrer.");
+        Debug.Log($"GAME OVER. Vies épuisées. Survie totale : {survivalTime:F2}s");
+        Debug.Log("Appuyez sur [ESPACE] ou [ENTRÉE] pour retourner au menu.");
 
-        // Notify Python so the session row gets ended_at populated.
-        // NASA-TLX is intentionally NOT shown here — it appears only when the
-        // player quits to MainMenu so it doesn't interrupt every death.
         StartCoroutine(NotifyEndSession());
     }
 
-    /// <summary>HTTP POST /end_session so Python writes ended_at into SQLite.</summary>
+    /// <summary>POST /end_session — Python écrit ended_at dans SQLite.</summary>
     private static IEnumerator NotifyEndSession()
     {
         using UnityWebRequest req = new UnityWebRequest(
@@ -168,15 +213,28 @@ public class GameManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Recharge la scène active pour relancer une nouvelle session.
-    /// Les paramètres PDDA sont conservés grâce aux variables statiques
-    /// de SpawnSettingsApplier.
+    /// Retourne au menu principal après un Game Over (plus de vies).
+    /// Réinitialise le flag de session pour que le prochain lancement
+    /// soit traité comme un nouveau début (pas un restart).
     /// </summary>
-    private void RestartSession()
+    /// <summary>Ajoute une vie au compteur (limité à maxLives).</summary>
+    public void AddLife()
     {
-        Debug.Log("Redémarrage de la session...");
-        
-        // Recharger la scène active
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        if (_livesRemaining < maxLives)
+            _livesRemaining++;
+    }
+
+    /// <summary>Réinitialise le compteur de vies pour la prochaine session complète.</summary>
+    public static void ResetLivesForNewSession()
+    {
+        _livesInitialized = false;
+    }
+
+    private void ReturnToMainMenu()
+    {
+        Debug.Log("[GameManager] Retour au menu principal.");
+        PddaApiClient.ResetSessionFlag();
+        ResetLivesForNewSession();
+        SceneManager.LoadScene("MainMenu");
     }
 }

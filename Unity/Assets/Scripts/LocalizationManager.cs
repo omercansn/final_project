@@ -112,6 +112,22 @@ public static class LocalizationManager
                 "Bir kullanıcı adı girin… (Opsiyonel)"
             )
         },
+        {
+            "menu.nickname.limit",
+            new Entry(
+                "Pseudo trop long — maximum 32 caractères.",
+                "Nickname too long — maximum 32 characters.",
+                "Kullanıcı adı çok uzun — maksimum 32 karakter."
+            )
+        },
+        {
+            "menu.nickname.near",
+            new Entry(
+                "{0} caractère(s) restant(s).",
+                "{0} character(s) remaining.",
+                "{0} karakter kaldı."
+            )
+        },
         { "menu.dda.title",   new Entry("GROUPE EXPÉRIMENTAL :",
                                        "EXPERIMENTAL GROUP:",
                                        "DENEY GRUBU:") },
@@ -166,7 +182,7 @@ public static class LocalizationManager
         {
             "menu.topdown",
             new Entry(
-                "Vue Kuş Bakışı (Top-Down)",
+                "Vue Plongeante (Top-Down)",
                 "Top-Down View",
                 "Kuş Bakışı Görünümü"
             )
@@ -300,6 +316,8 @@ public static class LocalizationManager
 
         // ─── Écran de mort ───
         { "death.title",      new Entry("SESSION TERMINÉE", "SESSION ENDED", "OYUN BİTTİ") },
+        { "death.gameover.title", new Entry("GAME OVER", "GAME OVER", "OYUN BİTTİ") },
+        { "death.life.lost",  new Entry("VIE PERDUE", "LIFE LOST", "CAN KAYBETTİN") },
         {
             "death.restart",
             new Entry(
@@ -308,6 +326,23 @@ public static class LocalizationManager
                 "[ BOŞLUK ]  veya  [ ENTER ]  ile yeniden başla"
             )
         },
+        {
+            "death.gameover.hint",
+            new Entry(
+                "[ ESPACE ]  ou  [ ENTRÉE ]  — Retour au menu",
+                "[ SPACE ]  or  [ ENTER ]  — Back to menu",
+                "[ BOŞLUK ]  veya  [ ENTER ]  — Ana menü"
+            )
+        },
+        {
+            "death.respawn.hint",
+            new Entry(
+                "Réapparition dans 3s…  ({0} vie(s) restante(s))",
+                "Respawning in 3s…  ({0} life/lives remaining)",
+                "3s içinde yeniden doğuyor…  ({0} can kaldı)"
+            )
+        },
+        { "death.lives",      new Entry("Vies restantes",   "Lives remaining", "Kalan can") },
         { "death.survival",   new Entry("Temps de survie",  "Survival time",   "Hayatta kalma") },
         { "death.kills",      new Entry("Éliminations",     "Eliminations",    "Eliminasyon") },
         { "death.shots",      new Entry("Tirs / Touchés",   "Shots / Hits",    "Atış / İsabet") },

@@ -176,7 +176,8 @@ _auth = [Depends(get_session_token)]
 
 cfg = PDDAConfig()                     # Configuration centralisée des seuils
 logger = DataLogger()                  # Journaliseur JSONL en ajout seul
-session_db = SessionDB()               # Base de données SQLite des sessions
+_db_path = Path(os.environ["PDDA_DB_PATH"]) if "PDDA_DB_PATH" in os.environ else None
+session_db = SessionDB(db_path=_db_path)  # Base de données SQLite des sessions
 _current_session_id: int | None = None # ID de la session en cours
 
 # --- Drapeaux expérimentaux par session ---

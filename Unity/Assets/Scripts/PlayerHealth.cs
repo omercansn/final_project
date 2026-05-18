@@ -117,6 +117,8 @@ public class PlayerHealth : MonoBehaviour
     /// <summary>
     /// Séquence de mort : mettre à jour la télémétrie, notifier
     /// le GameManager et désactiver les contrôles du joueur.
+    /// Si des vies restent, la scène sera rechargée (respawn) ;
+    /// sinon c'est le Game Over définitif.
     /// </summary>
     private void Die()
     {
@@ -132,7 +134,14 @@ public class PlayerHealth : MonoBehaviour
         // Mettre à jour le statut de vie dans la télémétrie
         GameplayTelemetryCollector.ReportPlayerAlive(false);
 
-        // Notifier le GameManager pour gérer le flux d'événements
+        // Désactiver le mouvement et l'arme pendant la séquence de mort
+        PlayerController pc = GetComponent<PlayerController>();
+        if (pc != null) pc.enabled = false;
+
+        WeaponController wc = GetComponentInChildren<WeaponController>();
+        if (wc != null) wc.enabled = false;
+
+        // Notifier le GameManager — il décide respawn ou Game Over
         GameManager gm = FindFirstObjectByType<GameManager>();
         if (gm != null)
         {
@@ -144,12 +153,5 @@ public class PlayerHealth : MonoBehaviour
                 "PlayerHealth : Aucun GameManager trouvé "
                 + "pour gérer l'état de mort.");
         }
-
-        // Désactiver le mouvement et l'arme après la mort
-        PlayerController pc = GetComponent<PlayerController>();
-        if (pc != null) pc.enabled = false;
-        
-        WeaponController wc = GetComponentInChildren<WeaponController>();
-        if (wc != null) wc.enabled = false;
     }
 }

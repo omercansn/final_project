@@ -119,6 +119,58 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &12349997
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 12349999}
+  - component: {fileID: 12349998}
+  m_Layer: 0
+  m_Name: LifePickupSpawner
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &12349998
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 12349997}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 852436d2eabb8a34ba1dee8a7c57b94d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LifePickupSpawner
+  lifePickupPrefab: {fileID: 89824629911721569, guid: 5ccfa4cb99758c541aecda8e655ea37e, type: 3}
+  spawnCenter: {fileID: 683493914}
+  spawnRadius: 15
+  spawnHeight: 1
+  manualSpawnPoints: []
+  MinIntervalSeconds: 120
+  MaxIntervalSeconds: 420
+  PickupLifetime: 15
+--- !u!4 &12349999
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 12349997}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 2.05823, y: 0, z: -5.20268}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &47015330
 GameObject:
   m_ObjectHideFlags: 0
@@ -224,6 +276,7 @@ MonoBehaviour:
   survivalTime: 0
   isGameOver: 0
   isCalibrating: 0
+  maxLives: 3
   cameraState: {fileID: 0}
   spawnManager: {fileID: 47015334}
 --- !u!114 &47015336
@@ -3199,3 +3252,4 @@ SceneRoots:
   - {fileID: 1226133814}
   - {fileID: 1372938768}
   - {fileID: 746126794}
+  - {fileID: 12349999}

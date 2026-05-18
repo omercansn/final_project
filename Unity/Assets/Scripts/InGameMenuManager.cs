@@ -9,7 +9,7 @@ using UnityEngine.Networking;
 
 public class InGameMenuManager : MonoBehaviour
 {
-    private static InGameMenuManager instance;
+    public static InGameMenuManager Instance { get; private set; }
 
     private GameObject pausePanel;
     private bool isPaused = false;
@@ -19,7 +19,7 @@ public class InGameMenuManager : MonoBehaviour
     // automatiquement, ce qui peut échouer si l'action map n'est pas résolue).
     private PlayerInput playerInput;
 
-    // Webcam display — fed by Python /webcam_frame, no direct camera access
+    // Affichage webcam — alimenté par Python /webcam_frame, sans accès direct à la caméra
     private RawImage webcamDisplay;
     private Text webcamErrorText;
     private Texture2D webcamTex;
@@ -29,12 +29,12 @@ public class InGameMenuManager : MonoBehaviour
 
     private void Awake()
     {
-        if (instance != null && instance != this)
+        if (Instance != null && Instance != this)
         {
             Destroy(this.gameObject);
             return;
         }
-        instance = this;
+        Instance = this;
         DontDestroyOnLoad(this.gameObject);
     }
 
@@ -87,7 +87,7 @@ public class InGameMenuManager : MonoBehaviour
         if (Keyboard.current.escapeKey.wasPressedThisFrame)
             TogglePause();
 
-        // C key toggles webcam during gameplay (not while paused)
+        // Touche C : basculer la webcam pendant le jeu (pas en pause)
         if (!isPaused && Keyboard.current.cKey.wasPressedThisFrame)
             ToggleWebcam();
     }
@@ -104,20 +104,20 @@ public class InGameMenuManager : MonoBehaviour
         isPaused = !isPaused;
         pausePanel.SetActive(isPaused);
 
-        // Re-fetch every time: InGameMenuManager survives scene reloads but
-        // the PlayerInput lives in the scene and gets destroyed, making the
-        // cached reference a fake-non-null destroyed object that causes
-        // "could not pause pControl" when Unity's auto-pause fires.
+        // Récupérer à chaque fois : InGameMenuManager survit aux rechargements de scène,
+        // mais PlayerInput vit dans la scène et est détruit, rendant la référence
+        // en cache un objet détruit fantôme qui provoque "could not pause pControl"
+        // lorsque la mise en pause automatique d'Unity se déclenche.
         playerInput = FindFirstObjectByType<PlayerInput>();
 
         if (isPaused)
         {
             if (playerInput != null)
             {
-                // DeactivateInput() tells the Input System this PlayerInput is
-                // no longer handling events. enabled=false then stops Unity from
-                // sending any auto-pause messages to the component.
-                // Both are needed — either alone still allows "could not pause pControl".
+                // DeactivateInput() signale au système d'entrée que ce PlayerInput
+                // ne gère plus les événements. enabled=false empêche ensuite Unity
+                // d'envoyer des messages de pause automatique au composant.
+                // Les deux sont nécessaires — l'un seul autorise encore "could not pause pControl".
                 playerInput.DeactivateInput();
                 playerInput.enabled = false;
             }
@@ -152,10 +152,10 @@ public class InGameMenuManager : MonoBehaviour
 
     private void ToggleWebcam()
     {
-        // After a scene reload (MainMenu → game), the singleton InGameMenuManager
-        // survives but its Canvas children can be destroyed by the scene unload
-        // if Unity garbage-collected the persistent root. Rebuild the UI if any
-        // critical reference is missing or its underlying GameObject is dead.
+        // Après un rechargement de scène (MainMenu → jeu), le singleton InGameMenuManager
+        // survit, mais ses enfants Canvas peuvent être détruits lors du déchargement
+        // si Unity a collecté la racine persistante. Reconstruire l'UI si une référence
+        // critique manque ou si son GameObject sous-jacent est détruit.
         if (webcamDisplay == null || pausePanel == null)
         {
             Debug.LogWarning("[InGameMenu] UI references invalides — reconstruction.");
@@ -195,13 +195,13 @@ public class InGameMenuManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Shows the NASA-TLX panel; once it is dismissed (submit or skip), closes
-    /// the session, stops the Python server, and returns to MainMenu. This is
-    /// the single place where the TLX is collected — not on every death.
+    /// Affiche le panneau NASA-TLX ; une fois fermé (envoi ou ignore),
+    /// clôture la session, arrête le serveur Python et retourne au menu principal.
+    /// C'est le seul endroit où le TLX est collecté — pas à chaque mort.
     /// </summary>
-    private void ShowTlxThenQuitToMainMenu()
+    public void ShowTlxThenQuitToMainMenu()
     {
-        // Reuse an existing panel if somehow already open
+        // Réutiliser un panneau existant s'il est déjà ouvert
         NasaTlxPanel existing = FindFirstObjectByType<NasaTlxPanel>();
         if (existing == null)
         {
@@ -211,17 +211,19 @@ public class InGameMenuManager : MonoBehaviour
 
         existing.OnComplete = () =>
         {
+            // Réinitialiser les vies pour la prochaine partie
+            GameManager.ResetLivesForNewSession();
             StartCoroutine(FinalizeQuitToMainMenu());
         };
     }
 
     private IEnumerator FinalizeQuitToMainMenu()
     {
-        // Close the session row in SQLite (sets ended_at). Best-effort.
+        // Fermer la ligne de session dans SQLite (définit ended_at). Au mieux.
         yield return SendEndSession();
 
-        // Release the browser camera so the recording light turns off the
-        // moment the player returns to the menu.
+        // Libérer la caméra navigateur pour que le voyant d'enregistrement s'éteigne
+        // dès que le joueur retourne au menu.
         PddaWebCamera.StopCapture();
 
         if (PddaServerLauncher.Instance != null)
@@ -230,7 +232,7 @@ public class InGameMenuManager : MonoBehaviour
             Destroy(PddaServerLauncher.Instance.gameObject);
         }
 
-        // Restore time scale before scene load so MainMenu runs normally.
+        // Restaurer l'échelle de temps avant le chargement de scène pour que le menu principal fonctionne normalement.
         Time.timeScale = 1f;
         isPaused = false;
         SceneManager.LoadScene("MainMenu");
@@ -238,8 +240,8 @@ public class InGameMenuManager : MonoBehaviour
 
     private IEnumerator PollWebcamFrame()
     {
-        // Fetch JPEG frames from Python's /webcam_frame endpoint.
-        // Python already owns the camera; we just display what it sees.
+        // Récupérer les images JPEG depuis l'endpoint Python /webcam_frame.
+        // Python possède déjà la caméra ; on affiche uniquement ce qu'elle voit.
         while (isWebcamActive)
         {
             using UnityWebRequest req = UnityWebRequest.Get(WebcamFrameUrl);
@@ -269,7 +271,7 @@ public class InGameMenuManager : MonoBehaviour
 
     private void CreatePauseMenuUI()
     {
-        // 1. Create Canvas
+        // 1. Créer le Canvas
         GameObject canvasObj = new GameObject("InGameMenuCanvas");
         canvasObj.transform.SetParent(this.transform);
         Canvas canvas = canvasObj.AddComponent<Canvas>();
@@ -279,7 +281,7 @@ public class InGameMenuManager : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         canvasObj.AddComponent<GraphicRaycaster>();
 
-        // 2. Create Pause Panel
+        // 2. Créer le panneau de pause
         pausePanel = new GameObject("PausePanel");
         pausePanel.transform.SetParent(canvasObj.transform, false);
         RectTransform panelRt = pausePanel.AddComponent<RectTransform>();
@@ -290,7 +292,7 @@ public class InGameMenuManager : MonoBehaviour
         Image panelBg = pausePanel.AddComponent<Image>();
         panelBg.color = new Color(0f, 0f, 0f, 0.8f);
 
-        // 3. Create Title
+        // 3. Créer le titre
         GameObject titleObj = new GameObject("TitleText");
         titleObj.transform.SetParent(pausePanel.transform, false);
         Text titleText = titleObj.AddComponent<Text>();
@@ -303,7 +305,7 @@ public class InGameMenuManager : MonoBehaviour
         titleRt.anchoredPosition = new Vector2(0, 175);
         titleRt.sizeDelta = new Vector2(300, 50);
 
-        // 4. Create Resume Button (compact)
+        // 4. Créer le bouton Reprendre (compact)
         GameObject resumeBtnObj = CreateButton(
             "ResumeButton",
             LocalizationManager.Get("pause.resume"),
@@ -351,7 +353,7 @@ public class InGameMenuManager : MonoBehaviour
             }
         );
 
-        // 6. Create Quit Button (compact)
+        // 6. Créer le bouton Quitter (compact)
         GameObject quitBtnObj = CreateButton(
             "QuitButton",
             LocalizationManager.Get("pause.quit"),
@@ -360,9 +362,9 @@ public class InGameMenuManager : MonoBehaviour
             new Vector2(220, 38)
         );
         quitBtnObj.GetComponent<Button>().onClick.AddListener(() => {
-            // Keep the game frozen (timeScale=0) while TLX is shown so the
-            // player isn't pressured by enemies still moving in the background.
-            // Time will be restored right before loading MainMenu.
+            // Garder le jeu gelé (timeScale=0) pendant que le TLX est affiché pour que
+            // le joueur ne soit pas sous pression avec des ennemis qui bougent en arrière-plan.
+            // Le temps sera restauré juste avant le chargement du menu principal.
             if (_pollCoroutine != null)
             {
                 StopCoroutine(_pollCoroutine);
@@ -377,13 +379,13 @@ public class InGameMenuManager : MonoBehaviour
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            // Show NASA-TLX once on quit; tear everything down only after the
-            // panel is dismissed (submit or skip). The panel itself POSTs the
-            // scores, then OnComplete chains end_session + server stop + scene load.
+            // Afficher le NASA-TLX une seule fois à la sortie ; tout démonter uniquement
+            // après fermeture du panneau (envoi ou ignorer). Le panneau lui-même envoie
+            // les scores en POST, puis OnComplete enchaîne end_session + arrêt serveur + chargement de scène.
             ShowTlxThenQuitToMainMenu();
         });
 
-        // 6b. HUD hint — always visible, bottom-right corner
+        // 6b. Indice HUD — toujours visible, coin inférieur droit
         GameObject hintObj = new GameObject("CamHint");
         hintObj.transform.SetParent(canvasObj.transform, false);
         Text hintText = hintObj.AddComponent<Text>();
@@ -399,7 +401,7 @@ public class InGameMenuManager : MonoBehaviour
         hintRt.anchoredPosition = new Vector2(-15, 15);
         hintRt.sizeDelta = new Vector2(120, 25);
 
-        // 7. Create Webcam Display Frame
+        // 7. Créer le cadre d'affichage webcam
         GameObject webcamObj = new GameObject("WebcamDisplay");
         webcamObj.transform.SetParent(canvasObj.transform, false);
         webcamDisplay = webcamObj.AddComponent<RawImage>();
@@ -408,10 +410,10 @@ public class InGameMenuManager : MonoBehaviour
         camRt.anchorMax = new Vector2(0, 1);
         camRt.pivot = new Vector2(0, 1);
         camRt.anchoredPosition = new Vector2(20, -20);
-        camRt.sizeDelta = new Vector2(320, 240); // 4:3 aspect ratio
-        webcamDisplay.gameObject.SetActive(false); // Hide by default
+        camRt.sizeDelta = new Vector2(320, 240); // ratio 4:3
+        webcamDisplay.gameObject.SetActive(false); // Masqué par défaut
 
-        // Outline for webcam
+        // Contour pour la webcam
         Outline outline = webcamObj.AddComponent<Outline>();
         outline.effectColor = Color.white;
         outline.effectDistance = new Vector2(2, 2);

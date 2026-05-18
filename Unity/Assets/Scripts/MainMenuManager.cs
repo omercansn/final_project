@@ -42,7 +42,7 @@ public class MainMenuManager : MonoBehaviour
     private Button _btnHowTo;
     private Button _btnQuit;
     private GameObject _howToOverlay;
-    
+
     // ─── Toggles Paramètres DDA (internes, non affichés) ───
     private Toggle _tglCamera;
     private Toggle _tglAccuracy;
@@ -51,6 +51,8 @@ public class MainMenuManager : MonoBehaviour
     private Toggle _tglNewPlayer;
     private Toggle _tglTopDown;
     private InputField _inputNickname;
+    private Text _nickWarningText;
+    private const int MaxNicknameLength = 32;
 
     // 0 = Émotion, 1 = Comportement, 2 = Combiné
     private int _selectedGroup = 2;
@@ -307,6 +309,23 @@ public class MainMenuManager : MonoBehaviour
         _inputNickname.textComponent = nickText;
         _inputNickname.placeholder = nickPlaceholder;
         _inputNickname.text = defaultNick;
+        _inputNickname.characterLimit = MaxNicknameLength;
+        _inputNickname.onValueChanged.AddListener(OnNicknameChanged);
+
+        // Uyarı metni — karakter sınırına yaklaşılınca gösterilir
+        _nickWarningText = CreateText(
+            _buttonContainer.transform,
+            "NickWarning",
+            "",
+            13,
+            new Color(1f, 0.45f, 0.2f, 1f),
+            TextAnchor.MiddleCenter
+        );
+        RectTransform nwRt = _nickWarningText.GetComponent<RectTransform>();
+        nwRt.anchorMin = new Vector2(0.05f, 0.81f);
+        nwRt.anchorMax = new Vector2(0.95f, 0.87f);
+        nwRt.offsetMin = Vector2.zero;
+        nwRt.offsetMax = Vector2.zero;
 
         // --- Panel Groupe Expérimental ---
         // Panel élargi vers le bas pour contenir les 3 boutons + 2 toggles
@@ -534,6 +553,24 @@ public class MainMenuManager : MonoBehaviour
         drt.anchorMax = new Vector2(0.92f, anchorY + 0.06f);
         drt.offsetMin = Vector2.zero;
         drt.offsetMax = Vector2.zero;
+    }
+
+    private void OnNicknameChanged(string value)
+    {
+        if (_nickWarningText == null) return;
+        int len = value.Length;
+        if (len >= MaxNicknameLength)
+        {
+            _nickWarningText.text = LocalizationManager.Get("menu.nickname.limit");
+        }
+        else if (len >= MaxNicknameLength - 5)
+        {
+            _nickWarningText.text = LocalizationManager.Format("menu.nickname.near", MaxNicknameLength - len);
+        }
+        else
+        {
+            _nickWarningText.text = "";
+        }
     }
 
     private void OnHowToClicked()
