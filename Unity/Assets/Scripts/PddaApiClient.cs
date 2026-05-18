@@ -17,13 +17,13 @@ public class PddaApiClient : MonoBehaviour
     [Header("Point de terminaison")]
     [SerializeField] private string decideUrl = "http://YOUR_SERVER_IP:8000/decide";
     public static string ServerBaseUrl { get; private set; } = "http://127.0.0.1:8000";
-    // Per-session token issued by the server on /start_session. Replaces the
-    // old static API key so nothing sensitive is baked into the WebGL build.
+    // Jeton par session émis par /start_session. Remplace l'ancienne clé API
+    // statique pour ne rien intégrer de sensible dans le build WebGL.
     public static string SessionToken { get; private set; } = "";
     public const string TokenHeader = "X-Session-Token";
 
-    // Stable browser-side UUID. Source of truth for player identity now that
-    // nicknames are display-only.
+    // UUID stable côté navigateur. Source de vérité pour l'identité joueur,
+    // les pseudonymes étant désormais uniquement d'affichage.
     public static string DeviceId { get; private set; } = "";
     [SerializeField] private float decisionIntervalSeconds = 5f;
 
