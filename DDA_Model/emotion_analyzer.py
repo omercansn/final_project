@@ -141,90 +141,56 @@ _frame_lock = __import__("threading").Lock()
 
 
 # =====================================================================
-#  2.  CALCUL DE LA VALENCE À PARTIR DES LANDMARKS
+#  2.  CALCUL DE LA VALENCE À PARTIR DES BLENDSHAPES (FACS)
 # =====================================================================
+#
+# Ancien chemin : geométrie de landmarks (mouth_open / mouth_width +
+# brow / face_width). Probléme : mouth_open mesurait l'ouverture de la
+# bouche (parler / surprise) plutôt qu'un sourire, et face_width était
+# pris == mouth_width — donc un sourire augmentait mouth_width et
+# faisait CHUTER le brow_score, les deux signaux s'annulaient.
+#
+# Nouveau chemin : MediaPipe Tasks API + blendshapes (52 unités FACS
+# normalisées). Mêmes formules que web_emotion.py — la voie webcam locale
+# (cv2) et la voie upload (navigateur) calculent désormais la valence
+# de manière identique.
 
-# Indices des landmarks faciaux clés (MediaPipe Face Mesh 468 points)
-# Reference :
-# https://github.com/google/mediapipe/blob/master/mediapipe/modules/
-# face_geometry/data/canonical_face_model_uv_visualization.png
-
-# Coins de la bouche
-_MOUTH_LEFT = 61
-_MOUTH_RIGHT = 291
-# Lèvre supérieure (centre haut)
-_UPPER_LIP = 13
-# Lèvre inférieure (centre bas)
-_LOWER_LIP = 14
-# Sourcils intérieurs
-_LEFT_BROW_INNER = 107
-_RIGHT_BROW_INNER = 336
-# Yeux (haut)
-_LEFT_EYE_TOP = 159
-_RIGHT_EYE_TOP = 386
+_BLEND_NAMES = (
+    "mouthSmileLeft",
+    "mouthSmileRight",
+    "mouthFrownLeft",
+    "mouthFrownRight",
+    "browDownLeft",
+    "browDownRight",
+    "browInnerUp",
+)
 
 
-def _compute_valence(landmarks: list, img_h: int, img_w: int) -> float:
-    """Calculer le score de valence à partir des landmarks faciaux.
+def _extract_blendshapes(blendshape_list) -> dict:
+    """Convertir la liste MediaPipe en {name: score} pour les unités utiles."""
+    wanted = set(_BLEND_NAMES)
+    out = {n: 0.0 for n in _BLEND_NAMES}
+    for cat in blendshape_list:
+        if cat.category_name in wanted:
+            out[cat.category_name] = float(cat.score)
+    return out
 
-    La valence est estimée via deux signaux combinés :
-        1. Ratio d'ouverture de la bouche (sourire → haute valence)
-        2. Position des sourcils (sourcils levés → haute valence)
 
-    Args:
-        landmarks: Liste des 468 landmarks MediaPipe Face Mesh.
-        img_h: Hauteur de l'image en pixels.
-        img_w: Largeur de l'image en pixels.
+def _valence_from_blendshapes(bs: dict) -> float:
+    """Calculer la valence ∈ [0, 1] à partir des blendshapes FACS."""
+    smile = 0.5 * (bs["mouthSmileLeft"]  + bs["mouthSmileRight"])
+    frown = 0.5 * (bs["mouthFrownLeft"]  + bs["mouthFrownRight"])
+    brow_down = 0.5 * (bs["browDownLeft"] + bs["browDownRight"])
+    brow_inner_up = bs["browInnerUp"]
 
-    Returns:
-        Score de valence normalisé [0, 1].
-    """
-
-    def _get_point(idx: int) -> np.ndarray:
-        """Extraire les coordonnées (x, y) d'un landmark."""
-        lm = landmarks[idx]
-        return np.array([lm.x * img_w, lm.y * img_h])
-
-    # --- Signal 1 : Ratio de sourire ---
-    # Largeur de la bouche (distance entre les coins)
-    mouth_left = _get_point(_MOUTH_LEFT)
-    mouth_right = _get_point(_MOUTH_RIGHT)
-    mouth_width = np.linalg.norm(mouth_right - mouth_left)
-
-    # Ouverture de la bouche (distance lèvre sup / inf)
-    upper_lip = _get_point(_UPPER_LIP)
-    lower_lip = _get_point(_LOWER_LIP)
-    mouth_open = np.linalg.norm(lower_lip - upper_lip)
-
-    # Ratio normalisé (bouche fermée ≈ 0.05, sourire large ≈ 0.3+)
-    smile_ratio = mouth_open / (mouth_width + 1e-6)
-    # Normaliser en [0, 1] avec une plage raisonnable
-    smile_score = np.clip((smile_ratio - 0.02) / 0.30, 0.0, 1.0)
-
-    # --- Signal 2 : Position des sourcils ---
-    # Distance verticale entre les sourcils et le haut des yeux,
-    # normalisée par la largeur du visage pour être invariante à la
-    # distance caméra et à la résolution.
-    left_brow = _get_point(_LEFT_BROW_INNER)
-    right_brow = _get_point(_RIGHT_BROW_INNER)
-    left_eye = _get_point(_LEFT_EYE_TOP)
-    right_eye = _get_point(_RIGHT_EYE_TOP)
-
-    # Largeur du visage comme référence de normalisation
-    face_width = np.linalg.norm(mouth_right - mouth_left) + 1e-6
-
-    brow_dist_left = abs(left_eye[1] - left_brow[1])
-    brow_dist_right = abs(right_eye[1] - right_brow[1])
-    brow_dist_avg = (brow_dist_left + brow_dist_right) / 2.0
-
-    # Ratio normalisé : typiquement 0.10–0.35 selon la tension du joueur
-    brow_ratio = brow_dist_avg / face_width
-    brow_score = np.clip((brow_ratio - 0.08) / 0.27, 0.0, 1.0)
-
-    # --- Combinaison pondérée ---
-    valence = 0.65 * smile_score + 0.35 * brow_score
-
-    return float(np.clip(valence, 0.0, 1.0))
+    raw = (
+        0.5
+        + 0.45 * smile
+        - 0.35 * frown
+        - 0.25 * brow_down
+        - 0.10 * brow_inner_up
+    )
+    return float(max(0.0, min(1.0, raw)))
 
 def _extract_face_signature(landmarks) -> list[float]:
     """Extraire une signature faciale legere basee sur les proportions."""
@@ -262,32 +228,46 @@ def _extract_face_signature(landmarks) -> list[float]:
 # =====================================================================
 
 
+_MODEL_PATH = (
+    __import__("pathlib").Path(__file__).resolve().parent
+    / "models" / "face_landmarker.task"
+)
+
+
 def _camera_loop(
     camera_index: int = 0,
     target_fps: float = 2.0,
 ) -> None:
-    """Boucle principale de capture et d'analyse faciale.
+    """Boucle principale de capture et d'analyse faciale (chemin webcam local).
 
-    Cette fonction est conçue pour s'exécuter dans un thread daemon.
-    Elle capture des images de la webcam, détecte les visages via
-    MediaPipe Face Mesh, et met à jour l'état émotionnel global.
-
-    Args:
-        camera_index: Index de la caméra (0 = webcam par défaut).
-        target_fps: Fréquence d'analyse cible en Hz (2 = une
-                    analyse toutes les 500 ms).
+    Conçue pour s'exécuter dans un thread daemon. Capture cv2, détection
+    + blendshapes via FaceLandmarker (Tasks API), même formule de valence
+    que web_emotion.py.
     """
     interval = 1.0 / target_fps
 
-    # Initialiser MediaPipe Face Mesh
-    mp_face_mesh = mp.solutions.face_mesh
-    face_mesh = mp_face_mesh.FaceMesh(
-        static_image_mode=False,
-        max_num_faces=1,
-        refine_landmarks=True,
-        min_detection_confidence=0.5,
-        min_tracking_confidence=0.5,
-    )
+    # FaceLandmarker (Tasks API) avec blendshapes activés
+    if not _MODEL_PATH.exists():
+        print(f"[EmotionAnalyzer] Modèle introuvable : {_MODEL_PATH} — désactivé.")
+        emotion_state.is_active = False
+        return
+
+    try:
+        from mediapipe.tasks.python import vision as _vision
+        from mediapipe.tasks.python.core.base_options import BaseOptions
+        options = _vision.FaceLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=str(_MODEL_PATH)),
+            running_mode=_vision.RunningMode.IMAGE,
+            num_faces=1,
+            output_face_blendshapes=True,
+            output_facial_transformation_matrixes=False,
+        )
+        detector = _vision.FaceLandmarker.create_from_options(options)
+        print("[EmotionAnalyzer] Pipeline Tasks API prêt (FaceLandmarker + blendshapes).")
+    except Exception as e:
+        print(f"[EmotionAnalyzer] Echec init Tasks API ({e}) — analyse désactivée.")
+        emotion_state.is_active = False
+        return
 
     cap = cv2.VideoCapture(camera_index)
     if not cap.isOpened():
@@ -301,6 +281,9 @@ def _camera_loop(
         f"cible={target_fps} FPS)"
     )
 
+    # Diagnostic limité aux premières N frames pour vérifier le pipeline
+    diag_left = 20
+
     try:
         while emotion_state.is_active:
             start = time.time()
@@ -310,27 +293,33 @@ def _camera_loop(
                 time.sleep(interval)
                 continue
 
-            # Convertir BGR → RGB pour MediaPipe
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            results = face_mesh.process(rgb)
+            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+            result = detector.detect(mp_image)
 
-            if results.multi_face_landmarks:
-                landmarks = results.multi_face_landmarks[0].landmark
-                h, w = frame.shape[:2]
-                valence = _compute_valence(landmarks, h, w)
-                signature = _extract_face_signature(landmarks)
+            if result.face_landmarks and result.face_blendshapes:
+                bs = _extract_blendshapes(result.face_blendshapes[0])
+                valence = _valence_from_blendshapes(bs)
+                signature = _extract_face_signature(result.face_landmarks[0])
                 emotion_state.update(valence, face_detected=True, signature=signature)
+                if diag_left > 0:
+                    diag_left -= 1
+                    smi = 0.5 * (bs["mouthSmileLeft"] + bs["mouthSmileRight"])
+                    frw = 0.5 * (bs["mouthFrownLeft"] + bs["mouthFrownRight"])
+                    bdn = 0.5 * (bs["browDownLeft"]   + bs["browDownRight"])
+                    print(
+                        f"[EmotionAnalyzer diag] raw={valence:.3f} "
+                        f"bs=smi={smi:.2f},frw={frw:.2f},bdn={bdn:.2f}"
+                    )
             else:
                 emotion_state.update(0.5, face_detected=False, signature=None)
 
-            # Store latest frame as JPEG for the /webcam_frame API endpoint
             global _latest_frame_jpeg
             ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
             if ok:
                 with _frame_lock:
                     _latest_frame_jpeg = buf.tobytes()
 
-            # Respecter la cadence cible
             elapsed = time.time() - start
             if elapsed < interval:
                 time.sleep(interval - elapsed)
@@ -339,7 +328,10 @@ def _camera_loop(
         print(f"[EmotionAnalyzer] Erreur dans la boucle : {e}")
     finally:
         cap.release()
-        face_mesh.close()
+        try:
+            detector.close()
+        except Exception:
+            pass
         emotion_state.is_active = False
         print("[EmotionAnalyzer] Caméra libérée, thread terminé.")
 

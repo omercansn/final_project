@@ -248,15 +248,23 @@ public class InGameMenuManager : MonoBehaviour
             req.SetRequestHeader(PddaApiClient.TokenHeader, PddaApiClient.SessionToken);
             yield return req.SendWebRequest();
 
-            if (req.result == UnityWebRequest.Result.Success && req.downloadHandler.data.Length > 0)
+            // Le code 204 (No Content) vient avec result=Success mais data=null.
+            // On capture explicitement le cas pour ne pas dereferencer null sur
+            // les premieres secondes (le pipeline cote serveur charge le modele
+            // + warm-up cv2 avant d'avoir une premiere frame disponible).
+            byte[] data = req.downloadHandler != null ? req.downloadHandler.data : null;
+            bool hasData = data != null && data.Length > 0;
+
+            if (req.responseCode == 204 || !hasData)
             {
-                webcamTex.LoadImage(req.downloadHandler.data);
+                if (req.result == UnityWebRequest.Result.Success)
+                    ShowWebcamError(LocalizationManager.Get("pause.cam.error.notactive"));
+            }
+            else if (req.result == UnityWebRequest.Result.Success)
+            {
+                webcamTex.LoadImage(data);
                 webcamDisplay.texture = webcamTex;
                 if (webcamErrorText != null) webcamErrorText.text = "";
-            }
-            else if (req.responseCode == 204)
-            {
-                ShowWebcamError(LocalizationManager.Get("pause.cam.error.notactive"));
             }
 
             yield return new WaitForSecondsRealtime(0.1f); // ~10 FPS

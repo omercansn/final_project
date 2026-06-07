@@ -218,7 +218,10 @@ public class PddaApiClient : MonoBehaviour
                         // Arrêt avec l'ancien jeton, redémarrage avec le nouveau.
                         PddaWebCamera.StopCapture();
                     }
-                    PddaWebCamera.StartCapture(uploadUrl, SessionToken, 2000);
+                    // 1 Hz : suffisant pour le smoothing temporel cote serveur (EMA
+                    // sur 5 derniers samples) et donne 2x plus de signal qu'avant
+                    // pour le memes calibration / baseline.
+                    PddaWebCamera.StartCapture(uploadUrl, SessionToken, 1000);
                     Debug.Log("[PDDA] Capture caméra navigateur (re)démarrée.");
                 }
             }

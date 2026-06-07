@@ -11,6 +11,10 @@ using UnityEngine;
 ///     et l'envoi en POST du JPEG vers /upload_frame sur le serveur.
 ///   - En mode Éditeur / builds non-WebGL, chaque méthode est une no-op afin
 ///     que les chemins de code existants restent intacts.
+///
+/// Note : en Editeur le serveur Python local utilise cv2.VideoCapture
+/// (emotion_analyzer.py, PDDA_EMOTION=on) pour lire la webcam directement —
+/// pas besoin d'envoyer des frames depuis Unity.
 /// </summary>
 public static class PddaWebCamera
 {

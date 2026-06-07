@@ -18,44 +18,123 @@ from typing import Any
 
 @dataclass
 class WebEmotionState:
-    """État émotionnel isolé par session de jeu."""
+    """État émotionnel isolé par session de jeu.
 
-    valence: float = 0.5
+    Pipeline :
+        raw_valence  (blendshapes)
+          -> baseline soustraction (5 premières frames avec visage)
+          -> dead-zone
+          -> EMA temporelle (fenêtre ~5 frames)
+          -> clip [0,1]
+
+    `valence` stocké est toujours la valeur EMA finale prête à être consommée
+    par /decide. La valeur brute et calibrée sont gardées séparément pour le
+    log de diagnostic des 30 premières frames de la session.
+    """
+
+    valence: float = 0.5                # Valeur EMA finale (consommée par PDDA)
     is_active: bool = False
     last_update: float = 0.0
     face_detected: bool = False
 
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
+    # Baseline (ifade nötr référence du joueur)
     _baseline_valence: float = field(default=-1.0, repr=False)
     _baseline_samples: list = field(default_factory=list, repr=False)
-    _BASELINE_COUNT: int = field(default=8, repr=False)
-    _DEAD_ZONE_THRESHOLD: float = 0.06
+    _BASELINE_COUNT: int = field(default=5, repr=False)  # 5 frames @ 1 Hz = 5 s
 
-    def update(self, valence: float, face_detected: bool) -> None:
+    # Dead-zone : sous ce |delta|, on considère que le joueur est neutre
+    _DEAD_ZONE_THRESHOLD: float = 0.05
+
+    # EMA temporel : 0.6 = 60 % passé / 40 % nouveau (fenêtre effective ~5)
+    _EMA_ALPHA: float = 0.4
+    _ema_initialised: bool = field(default=False, repr=False)
+
+    # Diagnostic : on imprime les premières N frames pour vérifier la qualité
+    _diag_frames_left: int = field(default=30, repr=False)
+
+    def update(self, raw_valence: float, face_detected: bool,
+               diag: dict | None = None) -> None:
+        """Met à jour l'état avec une nouvelle mesure de blendshapes.
+
+        Args:
+            raw_valence: Valence calculée à partir des blendshapes [0..1].
+            face_detected: Si MediaPipe a vu un visage.
+            diag: Dictionnaire de valeurs auxiliaires pour le log diagnostic
+                  (smile, frown, brow_down...). Optionnel.
+        """
         with self._lock:
-            if len(self._baseline_samples) < self._BASELINE_COUNT:
-                if face_detected:
-                    self._baseline_samples.append(valence)
-                    if len(self._baseline_samples) == self._BASELINE_COUNT:
-                        self._baseline_valence = sum(self._baseline_samples) / len(
-                            self._baseline_samples
-                        )
-                        print(
-                            f"[WebEmotion] Baseline calibré : "
-                            f"{self._baseline_valence:.4f}"
-                        )
-                self.valence = 0.5
-            else:
-                delta = valence - self._baseline_valence
-                if abs(delta) < self._DEAD_ZONE_THRESHOLD:
-                    self.valence = 0.5
-                else:
-                    calibrated = 0.5 + delta * 1.5
-                    self.valence = max(0.0, min(1.0, calibrated))
+            # Pas de visage -> on ne touche pas à l'EMA, valence reste là où elle
+            # était. Cela évite les chutes brutales quand le joueur tourne la
+            # tête une seconde.
+            if not face_detected:
+                self.face_detected = False
+                self.last_update = time.time()
+                self._log_diag(raw_valence, None, None, diag, face=False)
+                return
 
-            self.face_detected = face_detected
+            self.face_detected = True
             self.last_update = time.time()
+
+            # Phase 1 : remplir la baseline
+            if len(self._baseline_samples) < self._BASELINE_COUNT:
+                self._baseline_samples.append(raw_valence)
+                if len(self._baseline_samples) == self._BASELINE_COUNT:
+                    self._baseline_valence = sum(self._baseline_samples) / len(
+                        self._baseline_samples
+                    )
+                    print(
+                        f"[WebEmotion] Baseline calibré : "
+                        f"{self._baseline_valence:.4f} "
+                        f"(à partir de {self._BASELINE_COUNT} frames)"
+                    )
+                # Tant que la baseline n'est pas prête on émet 0.5
+                self._log_diag(raw_valence, None, 0.5, diag, face=True,
+                               note="baseline_fill")
+                return
+
+            # Phase 2 : calibration relative à la baseline
+            delta = raw_valence - self._baseline_valence
+            if abs(delta) < self._DEAD_ZONE_THRESHOLD:
+                calibrated = 0.5
+            else:
+                # Gain 1.5 : amplifie légèrement pour mieux remplir [0,1]
+                calibrated = 0.5 + delta * 1.5
+                calibrated = max(0.0, min(1.0, calibrated))
+
+            # Phase 3 : EMA temporel pour lisser le bruit frame-à-frame
+            if not self._ema_initialised:
+                self.valence = calibrated
+                self._ema_initialised = True
+            else:
+                self.valence = (
+                    (1.0 - self._EMA_ALPHA) * self.valence
+                    + self._EMA_ALPHA * calibrated
+                )
+                self.valence = max(0.0, min(1.0, self.valence))
+
+            self._log_diag(raw_valence, calibrated, self.valence, diag, face=True)
+
+    def _log_diag(self, raw: float, calibrated: float | None,
+                  ema: float | None, diag: dict | None, *,
+                  face: bool, note: str = "") -> None:
+        """Imprimer les premières frames pour vérifier la qualité du signal."""
+        if self._diag_frames_left <= 0:
+            return
+        self._diag_frames_left -= 1
+        parts = [f"face={int(face)}", f"raw={raw:.3f}"]
+        if calibrated is not None:
+            parts.append(f"calib={calibrated:.3f}")
+        if ema is not None:
+            parts.append(f"ema={ema:.3f}")
+        if diag:
+            parts.append(
+                "bs=" + ",".join(f"{k}={v:.2f}" for k, v in diag.items())
+            )
+        if note:
+            parts.append(note)
+        print(f"[WebEmotion diag] {' '.join(parts)}")
 
     def get_valence(self) -> float:
         with self._lock:
@@ -104,14 +183,15 @@ _detector: Any = None
 _analysis_disabled: bool = False
 _init_lock = threading.Lock()
 
-_MOUTH_LEFT      = 61
-_MOUTH_RIGHT     = 291
-_UPPER_LIP       = 13
-_LOWER_LIP       = 14
-_LEFT_BROW_INNER = 107
-_RIGHT_BROW_INNER= 336
-_LEFT_EYE_TOP    = 159
-_RIGHT_EYE_TOP   = 386
+_BLEND_NAMES = (
+    "mouthSmileLeft",
+    "mouthSmileRight",
+    "mouthFrownLeft",
+    "mouthFrownRight",
+    "browDownLeft",
+    "browDownRight",
+    "browInnerUp",
+)
 
 
 def _ensure_pipeline() -> bool:
@@ -148,7 +228,11 @@ def _ensure_pipeline() -> bool:
                 base_options=BaseOptions(model_asset_path=str(_MODEL_PATH)),
                 running_mode=_vision.RunningMode.IMAGE,
                 num_faces=1,
-                output_face_blendshapes=False,
+                # Activé : on lit directement les unités FACS (mouthSmile*,
+                # browDown*, mouthFrown*, ...) plutôt que d'inférer la valence
+                # à partir de distances de landmarks, qui se sont avérées
+                # bruyantes (mouth_open != smile, etc.).
+                output_face_blendshapes=True,
                 output_facial_transformation_matrixes=False,
             )
             _detector = _vision.FaceLandmarker.create_from_options(options)
@@ -160,34 +244,43 @@ def _ensure_pipeline() -> bool:
             return False
 
 
-def _compute_valence(landmarks, img_h: int, img_w: int) -> float:
-    np = _np
+def _extract_blendshapes(blendshape_list) -> dict:
+    """Convertir la liste MediaPipe en {name: score} pour les unités utiles."""
+    wanted = set(_BLEND_NAMES)
+    out = {n: 0.0 for n in _BLEND_NAMES}
+    for cat in blendshape_list:
+        # cat est un Category(index, score, category_name, display_name)
+        name = cat.category_name
+        if name in wanted:
+            out[name] = float(cat.score)
+    return out
 
-    def _pt(idx: int):
-        lm = landmarks[idx]
-        return np.array([lm.x * img_w, lm.y * img_h])
 
-    mouth_left  = _pt(_MOUTH_LEFT)
-    mouth_right = _pt(_MOUTH_RIGHT)
-    mouth_width = np.linalg.norm(mouth_right - mouth_left)
-    upper_lip   = _pt(_UPPER_LIP)
-    lower_lip   = _pt(_LOWER_LIP)
-    mouth_open  = np.linalg.norm(lower_lip - upper_lip)
-    smile_ratio = mouth_open / (mouth_width + 1e-6)
-    smile_score = float(np.clip((smile_ratio - 0.02) / 0.30, 0.0, 1.0))
+def _valence_from_blendshapes(bs: dict) -> float:
+    """Calculer la valence ∈ [0, 1] à partir des blendshapes FACS.
 
-    left_brow  = _pt(_LEFT_BROW_INNER)
-    right_brow = _pt(_RIGHT_BROW_INNER)
-    left_eye   = _pt(_LEFT_EYE_TOP)
-    right_eye  = _pt(_RIGHT_EYE_TOP)
-    face_width = np.linalg.norm(mouth_right - mouth_left) + 1e-6
-    brow_dist  = (
-        abs(left_eye[1] - left_brow[1]) + abs(right_eye[1] - right_brow[1])
-    ) / 2.0
-    brow_ratio = brow_dist / face_width
-    brow_score = float(np.clip((brow_ratio - 0.08) / 0.27, 0.0, 1.0))
+    0.5  = neutre
+    > 0.5 = positif (sourire, sourcils détendus)
+    < 0.5 = négatif (froncement de sourcils, moue)
 
-    return float(np.clip(0.65 * smile_score + 0.35 * brow_score, 0.0, 1.0))
+    Les coefficients sont volontairement asymétriques : on pénalise plus fort
+    les indices négatifs (frown / brow_down) que ce qu'on récompense pour un
+    sourire — un joueur stressé ne sourit pas mais montre clairement les
+    autres signaux.
+    """
+    smile = 0.5 * (bs["mouthSmileLeft"]  + bs["mouthSmileRight"])
+    frown = 0.5 * (bs["mouthFrownLeft"]  + bs["mouthFrownRight"])
+    brow_down = 0.5 * (bs["browDownLeft"] + bs["browDownRight"])
+    brow_inner_up = bs["browInnerUp"]  # sourcils internes haut = inquiétude
+
+    raw = (
+        0.5
+        + 0.45 * smile
+        - 0.35 * frown
+        - 0.25 * brow_down
+        - 0.10 * brow_inner_up
+    )
+    return float(max(0.0, min(1.0, raw)))
 
 
 # =====================================================================
@@ -218,16 +311,22 @@ def feed_frame(jpeg_bytes: bytes, session_id: int) -> None:
             return
 
         rgb = _cv2.cvtColor(bgr, _cv2.COLOR_BGR2RGB)
-        h, w = rgb.shape[:2]
         mp_image = _mp.Image(image_format=_mp.ImageFormat.SRGB, data=rgb)
         result = _detector.detect(mp_image)
 
-        if not result.face_landmarks:
+        if not result.face_landmarks or not result.face_blendshapes:
             state.update(0.5, False)
             return
 
-        v = _compute_valence(result.face_landmarks[0], h, w)
-        state.update(v, True)
+        bs = _extract_blendshapes(result.face_blendshapes[0])
+        v = _valence_from_blendshapes(bs)
+        # On ne loge qu'un sous-ensemble pour garder la ligne lisible
+        diag = {
+            "smi": 0.5 * (bs["mouthSmileLeft"] + bs["mouthSmileRight"]),
+            "frw": 0.5 * (bs["mouthFrownLeft"] + bs["mouthFrownRight"]),
+            "bdn": 0.5 * (bs["browDownLeft"]   + bs["browDownRight"]),
+        }
+        state.update(v, True, diag=diag)
     except Exception as e:
         print(f"[WebEmotion] feed_frame error (session {session_id}): {e}")
         state.update(0.5, False)
