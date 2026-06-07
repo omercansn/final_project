@@ -2,9 +2,9 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Petit panneau d'instructions affiche en bas a droite, sous le panneau PDDA.
-/// Liste les raccourcis runtime et met en surbrillance le mode σ actif.
-/// Reagit a PddaApiClient.OnModeChanged pour rafraichir l'indicateur.
+/// Bandeau d'instructions horizontal centré en haut de l'écran.
+/// Liste les raccourcis runtime (1/2/3 + M) et met en surbrillance le mode σ
+/// actif. Réagit à PddaApiClient.OnModeChanged pour rafraîchir l'indicateur.
 /// </summary>
 public class HUDInstructionsPanel : MonoBehaviour
 {
@@ -17,17 +17,16 @@ public class HUDInstructionsPanel : MonoBehaviour
         _accent = accent;
         _dim = new Color(0.65f, 0.68f, 0.72f, 1f);
 
-        float width = 230f;
-        float height = 108f;
+        // Panneau horizontal centré en haut : 4 raccourcis sur une seule ligne
+        // pour rester compact et ne pas masquer le crosshair.
+        float width = 520f;
+        float height = 32f;
 
         GameObject container = new GameObject("InstructionsPanel", typeof(RectTransform));
         container.transform.SetParent(parent, false);
         RectTransform rt = container.GetComponent<RectTransform>();
-        // Ancrage en bas a droite — au-dessus du bouton "quitter" qui est en bas
-        // a droite extreme. On laisse 15 px de marge a droite et 70 px en bas
-        // pour ne pas masquer le bouton de pause.
-        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 0);
-        rt.anchoredPosition = new Vector2(-15, 70);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0, -12);
         rt.sizeDelta = new Vector2(width, height);
 
         Image bg = container.AddComponent<Image>();
@@ -37,31 +36,34 @@ public class HUDInstructionsPanel : MonoBehaviour
         border.effectColor = new Color(accent.r, accent.g, accent.b, 0.25f);
         border.effectDistance = new Vector2(1, 1);
 
-        float y = -6f;
-        float lineH = 18f;
-
-        // Titre
-        Text title = CreateLine(container.transform, "Raccourcis", 11, accent,
-            TextAnchor.MiddleCenter, y, width);
-        y -= lineH;
-
-        // 3 lignes de mode (la ligne active sera coloree en accent)
-        _modeLines[0] = CreateLine(container.transform, "[1] Camera", 12, _dim,
-            TextAnchor.MiddleLeft, y, width);
-        y -= lineH;
-        _modeLines[1] = CreateLine(container.transform, "[2] Comportement", 12, _dim,
-            TextAnchor.MiddleLeft, y, width);
-        y -= lineH;
-        _modeLines[2] = CreateLine(container.transform, "[3] Combine", 12, _dim,
-            TextAnchor.MiddleLeft, y, width);
-        y -= lineH;
-
-        // Touche M pour la minimap
-        CreateLine(container.transform, "[M] Carte", 11, _dim,
-            TextAnchor.MiddleLeft, y, width);
+        // Disposition horizontale : 4 segments egaux occupent la barre
+        // [1] Camera | [2] Comportement | [3] Combine | [M] Carte
+        float segW = width / 4f;
+        _modeLines[0] = CreateSegment(container.transform, "[1] Camera",        0 * segW, segW);
+        _modeLines[1] = CreateSegment(container.transform, "[2] Comportement",  1 * segW, segW);
+        _modeLines[2] = CreateSegment(container.transform, "[3] Combine",       2 * segW, segW);
+        CreateSegment(container.transform, "[M] Carte",                         3 * segW, segW);
 
         RefreshActiveMode(PddaApiClient.CurrentMode);
         PddaApiClient.OnModeChanged += RefreshActiveMode;
+    }
+
+    private Text CreateSegment(Transform parent, string txt, float x, float w)
+    {
+        GameObject obj = new GameObject("Seg", typeof(RectTransform));
+        obj.transform.SetParent(parent, false);
+        Text t = obj.AddComponent<Text>();
+        t.font = UIFont.Get();
+        t.text = txt;
+        t.fontSize = 13;
+        t.color = _dim;
+        t.alignment = TextAnchor.MiddleCenter;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        RectTransform rt = obj.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0, 0.5f);
+        rt.anchoredPosition = new Vector2(x, 0);
+        rt.sizeDelta = new Vector2(w, 24);
+        return t;
     }
 
     private void OnDestroy()
@@ -79,22 +81,4 @@ public class HUDInstructionsPanel : MonoBehaviour
         }
     }
 
-    private Text CreateLine(Transform parent, string txt, int size, Color color,
-                            TextAnchor anchor, float y, float width)
-    {
-        GameObject obj = new GameObject("Line", typeof(RectTransform));
-        obj.transform.SetParent(parent, false);
-        Text t = obj.AddComponent<Text>();
-        t.font = UIFont.Get();
-        t.text = txt;
-        t.fontSize = size;
-        t.color = color;
-        t.alignment = anchor;
-        t.horizontalOverflow = HorizontalWrapMode.Overflow;
-        RectTransform rt = obj.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1);
-        rt.anchoredPosition = new Vector2(-10, y);
-        rt.sizeDelta = new Vector2(width - 20, 16);
-        return t;
-    }
 }

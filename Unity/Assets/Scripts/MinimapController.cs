@@ -4,40 +4,45 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// Minimap GTA SA tarzi : sabit kuzey-yukari, sol ust kose, ~%15 ekran genisligi.
-/// Player merkezde sabit (yesil kare), dusmanlar etrafindaki dairede (kirmizi yuvarlak).
-/// Goruntu, RenderTexture/Camera kullanmadan tamamen UI uzerinden ciziliyor —
-/// her karede dusman pozisyonlari world'den minimap UV'sine cevriliyor.
-/// M tusu paneli ac/kapat eder.
+/// Minimap sabit (harita sabit, player ve dusmanlar uzerinde hareket eder).
+/// Sag alt kose, ~%15 ekran. Player = yesil kare, dusmanlar = kirmizi yuvarlak.
+/// Harita sinirlari EnemySpawnManager.spawnPoints'in bounding box'undan + padding
+/// olarak otomatik hesaplanir (sahne dizilimi degisirse otomatik adapte olur).
+/// M tusu ile aç/kapat.
 /// </summary>
 public class MinimapController : MonoBehaviour
 {
-    // Minimap'in world'de yarici (metre). Bu mesafenin disindaki dusmanlar
-    // minimap kenarina sabitlenir (clamp) — yine de yondelik bir ipucu verir.
-    [SerializeField] private float worldRadius = 35f;
+    // Spawn point bounding box'ina eklenen metre cinsinden kenar pay
+    [SerializeField] private float arenaPadding = 8f;
+    // Spawn point bulunamazsa kullanilan yedek tam genislik (metre)
+    [SerializeField] private float fallbackArenaSize = 80f;
 
-    private GameObject _root;       // Aç/kapat toggle'i icin kapsayici
-    private RectTransform _mapRect; // Daire bolgesi (dusman noktalari bunun cocugu)
+    private GameObject _root;
+    private RectTransform _mapRect;
     private RectTransform _playerIcon;
     private Transform _playerTf;
     private readonly List<RectTransform> _enemyPool = new List<RectTransform>();
+
+    // Arena dunyada (XZ duzleminde) kapsadigi dortgen — sabit
+    private Vector2 _arenaCenter;
+    private Vector2 _arenaSize; // genislik (X), derinlik (Z)
 
     private static Sprite _squareSprite;
     private static Sprite _circleSprite;
 
     public void Initialize(Transform canvasParent, Color accent)
     {
-        // %15 boyut : referans cozunurluk 1920x1080 -> ~288 px kare
-        float size = 1080f * 0.15f;  // 162 px (CanvasScaler ScaleWithScreenSize)
+        // %15 boyut (1080 referans = ~162 px)
+        float size = 1080f * 0.15f;
 
         _root = new GameObject("Minimap", typeof(RectTransform));
         _root.transform.SetParent(canvasParent, false);
         RectTransform rootRt = _root.GetComponent<RectTransform>();
-        rootRt.anchorMin = rootRt.anchorMax = rootRt.pivot = new Vector2(0, 1);
-        rootRt.anchoredPosition = new Vector2(15, -15);
+        // Sag alt kose, kose iceriye 15 px margin
+        rootRt.anchorMin = rootRt.anchorMax = rootRt.pivot = new Vector2(1, 0);
+        rootRt.anchoredPosition = new Vector2(-15, 15);
         rootRt.sizeDelta = new Vector2(size, size);
 
-        // Arka plan (yari saydam koyu)
         Image bg = _root.AddComponent<Image>();
         bg.color = new Color(0.02f, 0.02f, 0.06f, 0.75f);
 
@@ -45,7 +50,6 @@ public class MinimapController : MonoBehaviour
         border.effectColor = new Color(accent.r, accent.g, accent.b, 0.55f);
         border.effectDistance = new Vector2(2, 2);
 
-        // Markerlar ic bolgeye yerlestirilir (kucuk padding)
         GameObject mapObj = new GameObject("MapArea", typeof(RectTransform));
         mapObj.transform.SetParent(_root.transform, false);
         _mapRect = mapObj.GetComponent<RectTransform>();
@@ -54,50 +58,78 @@ public class MinimapController : MonoBehaviour
         _mapRect.offsetMin = new Vector2(4, 4);
         _mapRect.offsetMax = new Vector2(-4, -4);
 
-        // Player icon (yesil kare, ortali)
+        // Player icon (yesil kare) — pozisyonu Update'te hesaplanir
         _playerIcon = CreateMarker(_mapRect, GetSquareSprite(),
-            new Color(0.2f, 0.95f, 0.4f, 1f), new Vector2(10, 10));
-        _playerIcon.anchoredPosition = Vector2.zero;
+            new Color(0.2f, 0.95f, 0.4f, 1f), new Vector2(11, 11));
 
-        // Player Transform'unu yakala (PlayerController bazlidir)
         var pc = FindFirstObjectByType<PlayerController>();
         if (pc != null) _playerTf = pc.transform;
+
+        ComputeArenaBounds();
+    }
+
+    /// <summary>
+    /// Sahnedeki tum spawn point'lerin bounding box'unu hesapla.
+    /// Bulunamazsa player merkezli yedek dortgen kullan.
+    /// </summary>
+    private void ComputeArenaBounds()
+    {
+        var spawner = FindFirstObjectByType<EnemySpawnManager>();
+        if (spawner != null && spawner.spawnPoints != null && spawner.spawnPoints.Count > 0)
+        {
+            float minX = float.PositiveInfinity, maxX = float.NegativeInfinity;
+            float minZ = float.PositiveInfinity, maxZ = float.NegativeInfinity;
+            foreach (var sp in spawner.spawnPoints)
+            {
+                if (sp == null) continue;
+                Vector3 p = sp.position;
+                if (p.x < minX) minX = p.x;
+                if (p.x > maxX) maxX = p.x;
+                if (p.z < minZ) minZ = p.z;
+                if (p.z > maxZ) maxZ = p.z;
+            }
+            // Padding'i tum kenarlara ekle
+            minX -= arenaPadding; maxX += arenaPadding;
+            minZ -= arenaPadding; maxZ += arenaPadding;
+            _arenaCenter = new Vector2((minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f);
+            _arenaSize = new Vector2(maxX - minX, maxZ - minZ);
+        }
+        else
+        {
+            // Fallback: player merkezli kare
+            Vector3 c = _playerTf != null ? _playerTf.position : Vector3.zero;
+            _arenaCenter = new Vector2(c.x, c.z);
+            _arenaSize = new Vector2(fallbackArenaSize, fallbackArenaSize);
+        }
     }
 
     private void Update()
     {
-        // M tusu : aç/kapat
         if (_root != null && Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame)
             _root.SetActive(!_root.activeSelf);
 
         if (_root == null || !_root.activeSelf) return;
 
-        // Player referansi kaybolduysa (sahne degisikligi sonrasi vs.) yeniden bul
         if (_playerTf == null)
         {
             var pc = FindFirstObjectByType<PlayerController>();
             if (pc == null) return;
             _playerTf = pc.transform;
+            // Player ilk kez bulunduysa, arena bounds yedek modundaysa yeniden hesapla
+            if (_arenaSize == Vector2.zero) ComputeArenaBounds();
         }
 
-        // Tum dusmanlari topla. EnemyController.OnEnemyDied event'i listeyi
-        // korumayi karmasiklastirir — minimap saniyede 30 kez calisir, find
-        // maliyeti kabul edilebilir (genelde N<20).
-        var enemies = Object.FindObjectsByType<EnemyController>(FindObjectsSortMode.None);
+        // World (XZ) -> map UV (-0.5..+0.5) -> map pixel
+        Rect r = _mapRect.rect;
+        _playerIcon.anchoredPosition = WorldToMap(_playerTf.position, r);
 
-        // Markerlari ihtiyaca gore buyut
+        var enemies = Object.FindObjectsByType<EnemyController>(FindObjectsSortMode.None);
         while (_enemyPool.Count < enemies.Length)
         {
             RectTransform rt = CreateMarker(_mapRect, GetCircleSprite(),
-                new Color(1f, 0.25f, 0.2f, 0.95f), new Vector2(8, 8));
+                new Color(1f, 0.25f, 0.2f, 0.95f), new Vector2(9, 9));
             _enemyPool.Add(rt);
         }
-
-        // Pixel/metre orani : map yariyari = worldRadius metre
-        float halfPx = _mapRect.rect.width * 0.5f;
-        float pxPerMeter = halfPx / worldRadius;
-
-        Vector3 pPos = _playerTf.position;
 
         for (int i = 0; i < _enemyPool.Count; i++)
         {
@@ -106,23 +138,25 @@ public class MinimapController : MonoBehaviour
                 _enemyPool[i].gameObject.SetActive(false);
                 continue;
             }
-
-            // World delta -> minimap koordinati. Sabit kuzey-yukari : Z ekseni
-            // map'in Y'sine, X ekseni map'in X'ine.
-            Vector3 d = enemies[i].transform.position - pPos;
-            Vector2 mp = new Vector2(d.x, d.z) * pxPerMeter;
-
-            // Daire seklinde clamp (kose noktalari yanil tasitmasin)
-            float r = mp.magnitude;
-            if (r > halfPx) mp *= (halfPx / r);
-
-            _enemyPool[i].anchoredPosition = mp;
+            _enemyPool[i].anchoredPosition = WorldToMap(enemies[i].transform.position, r);
             _enemyPool[i].gameObject.SetActive(true);
         }
+    }
 
-        // Fazla pool elemanlarini gizle (dusman olduyse)
-        for (int i = enemies.Length; i < _enemyPool.Count; i++)
-            _enemyPool[i].gameObject.SetActive(false);
+    /// <summary>
+    /// Dunya pozisyonunu (XZ) minimap'in anchoredPosition'una cevirir.
+    /// Arena disindaki noktalar haritanin kenarina clamp edilir.
+    /// </summary>
+    private Vector2 WorldToMap(Vector3 worldPos, Rect mapRect)
+    {
+        if (_arenaSize.x <= 0f || _arenaSize.y <= 0f)
+            return Vector2.zero;
+
+        float u = (worldPos.x - _arenaCenter.x) / _arenaSize.x; // -0.5..+0.5
+        float v = (worldPos.z - _arenaCenter.y) / _arenaSize.y;
+        u = Mathf.Clamp(u, -0.5f, 0.5f);
+        v = Mathf.Clamp(v, -0.5f, 0.5f);
+        return new Vector2(u * mapRect.width, v * mapRect.height);
     }
 
     private RectTransform CreateMarker(RectTransform parent, Sprite sprite, Color color, Vector2 size)
