@@ -418,49 +418,26 @@ public class MainMenuManager : MonoBehaviour
         srt.offsetMin = Vector2.zero;
         srt.offsetMax = Vector2.zero;
 
-        // Liste de contrôles
-        AddControlRow(
-            panel.transform,
-            "WASD",
-            LocalizationManager.Get("howto.move"),
-            0.66f
-        );
-        AddControlRow(
-            panel.transform,
-            "MOUSE",
-            LocalizationManager.Get("howto.look"),
-            0.57f
-        );
-        AddControlRow(
-            panel.transform,
+        // Liste de contrôles — 9 satır, aralık 0.07 (önceki 7 satır × 0.09'dan daha yoğun)
+        AddControlRow(panel.transform, "WASD",
+            LocalizationManager.Get("howto.move"),    0.74f);
+        AddControlRow(panel.transform, "MOUSE",
+            LocalizationManager.Get("howto.look"),    0.67f);
+        AddControlRow(panel.transform,
             LocalizationManager.Get("howto.key.leftclick"),
-            LocalizationManager.Get("howto.fire"),
-            0.48f
-        );
-        AddControlRow(
-            panel.transform,
-            "SPACE",
-            LocalizationManager.Get("howto.jump"),
-            0.39f
-        );
-        AddControlRow(
-            panel.transform,
-            "C",
-            LocalizationManager.Get("howto.cam"),
-            0.30f
-        );
-        AddControlRow(
-            panel.transform,
-            "ESC",
-            LocalizationManager.Get("howto.pause"),
-            0.21f
-        );
-        AddControlRow(
-            panel.transform,
-            "F3",
-            LocalizationManager.Get("howto.debug"),
-            0.12f
-        );
+            LocalizationManager.Get("howto.fire"),    0.60f);
+        AddControlRow(panel.transform, "SPACE",
+            LocalizationManager.Get("howto.jump"),    0.53f);
+        AddControlRow(panel.transform, "1 / 2 / 3",
+            LocalizationManager.Get("howto.mode"),    0.46f);
+        AddControlRow(panel.transform, "M",
+            LocalizationManager.Get("howto.minimap"), 0.39f);
+        AddControlRow(panel.transform, "C",
+            LocalizationManager.Get("howto.cam"),     0.32f);
+        AddControlRow(panel.transform, "ESC",
+            LocalizationManager.Get("howto.pause"),   0.25f);
+        AddControlRow(panel.transform, "F3",
+            LocalizationManager.Get("howto.debug"),   0.18f);
 
         // Bouton Fermer
         Button btnClose = CreateButton(panel.transform, "BtnClose",

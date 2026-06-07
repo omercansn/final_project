@@ -267,6 +267,13 @@ public static class LocalizationManager
                 "Kamerayı aç / kapat"
             )
         },
+        { "howto.mode",       new Entry(
+                                       "Mode σ : Caméra / Comportement / Combiné",
+                                       "σ Mode: Camera / Behaviour / Combined",
+                                       "σ Modu: Kamera / Davranış / Kombine") },
+        { "howto.minimap",    new Entry("Mini-carte (afficher / cacher)",
+                                       "Minimap (show / hide)",
+                                       "Mini harita (göster / gizle)") },
         { "howto.pause",      new Entry("Pause / Menu", "Pause / Menu", "Duraklat / Menü") },
         {
             "howto.debug",
