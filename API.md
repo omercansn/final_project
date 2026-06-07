@@ -100,6 +100,24 @@ Exemple de reponse :
 }
 ```
 
+### `POST /set_mode`
+Bascule le mode σ pour la session en cours. Déclenché par les touches **1/2/3** dans Unity.
+
+Auth : `X-Session-Token`
+
+Paramètre de requête :
+- `mode` : entier — `0` (caméra seule), `1` (comportement seul), `2` (combiné).
+
+Effets côté serveur :
+- Sauvegarde la Q-table du groupe courant (pas de perte d'apprentissage).
+- Met à jour les drapeaux de signaux pour cette session (camera / accuracy / damage / ttk).
+- Libère le contrôleur forké ; le prochain `/decide` en construit un neuf avec la Q-table du nouveau groupe et un état éphémère réinitialisé (EMA → 0.5, prev_state → null, cooldowns → 0).
+
+Exemple de réponse :
+```json
+{ "status": "ok", "session_id": 12, "mode": 1, "mode_name": "behaviour" }
+```
+
 ### `POST /end_session`
 Ferme la session active et ecrit le champ `ended_at`.
 

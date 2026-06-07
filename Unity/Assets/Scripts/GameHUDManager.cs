@@ -87,5 +87,21 @@ public class GameHUDManager : MonoBehaviour
         // Indicateurs de direction des ennemis
         if (gameObject.GetComponent<EnemyDirectionIndicator>() == null)
             gameObject.AddComponent<EnemyDirectionIndicator>();
+
+        // Panneau d'instructions runtime (raccourcis 1/2/3 et M)
+        gameObject.AddComponent<HUDInstructionsPanel>().Initialize(
+            mainCanvas.transform,
+            accentColor,
+            panelBgColor
+        );
+
+        // Ecouteur des touches 1/2/3 pour basculer le mode σ en cours de partie.
+        // Place sur le HUD GameObject pour partager le cycle de vie de la scene.
+        if (gameObject.GetComponent<SigmaModeController>() == null)
+            gameObject.AddComponent<SigmaModeController>();
+
+        // Minimap (sol üst, GTA SA tarzı sabit kuzey-yukarı)
+        if (gameObject.GetComponent<MinimapController>() == null)
+            gameObject.AddComponent<MinimapController>().Initialize(mainCanvas.transform, accentColor);
     }
 }

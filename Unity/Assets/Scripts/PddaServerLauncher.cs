@@ -73,9 +73,12 @@ public class PddaServerLauncher : MonoBehaviour
     // ─────────────────────────────────────────────
 
     /// <summary>
-    /// Démarrer le serveur PDDA avec les paramètres sélectionnés.
+    /// Démarrer le serveur PDDA. Le seul drapeau de démarrage reste le
+    /// consentement caméra ; les signaux comportementaux (accuracy / damage /
+    /// ttk) sont toujours « on » au démarrage, le mode σ effectif étant
+    /// piloté en runtime par /set_mode (touches 1/2/3 dans Unity).
     /// </summary>
-    public void StartServer(bool withCamera, bool withAccuracy, bool withDamage, bool withTTK)
+    public void StartServer(bool withCamera)
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         Status = ServerStatus.Running;
@@ -139,9 +142,14 @@ public class PddaServerLauncher : MonoBehaviour
             // Variables d'environnement PDDA
             psi.EnvironmentVariables["PDDA_CONTROLLER"] = "ql";
             psi.EnvironmentVariables["PDDA_EMOTION"] = emotionFlag;
-            psi.EnvironmentVariables["PDDA_USE_ACCURACY"] = withAccuracy ? "on" : "off";
-            psi.EnvironmentVariables["PDDA_USE_DAMAGE"] = withDamage ? "on" : "off";
-            psi.EnvironmentVariables["PDDA_USE_TTK"] = withTTK ? "on" : "off";
+            // Tous les signaux comportementaux activés au démarrage. Le mode σ
+            // (caméra seule / comportement seul / combiné) est désormais choisi
+            // en jeu via /set_mode — le serveur reconfigure les drapeaux par
+            // session à chaque bascule, ces env vars ne servent plus que de
+            // valeurs par défaut pour les scripts CLI hors API.
+            psi.EnvironmentVariables["PDDA_USE_ACCURACY"] = "on";
+            psi.EnvironmentVariables["PDDA_USE_DAMAGE"] = "on";
+            psi.EnvironmentVariables["PDDA_USE_TTK"] = "on";
             psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
 
             // Forcer l'encodage UTF-8 pour la lecture des sorties

@@ -770,6 +770,64 @@ def start_session(
     }
 
 
+@app.post("/set_mode")
+def set_mode(mode: int, session_id: int = Depends(get_session_token)) -> dict:
+    """Basculer le mode σ de la session en cours (0=caméra, 1=comportement, 2=combiné).
+
+    Déclenché par les touches 1/2/3 dans Unity. Le serveur :
+      1. Sauvegarde la Q-table du groupe courant pour ne pas perdre l'apprentissage.
+      2. Met à jour les drapeaux de signaux (camera / accuracy / damage / ttk).
+      3. Libère le contrôleur de session — le prochain /decide reconstruira un
+         fork avec la Q-table du nouveau groupe et un état éphémère neuf (EMA
+         repart à 0.5, prev_state effacé, cooldowns remis à zéro).
+
+    Le changement n'écrit pas dans la BDD : la table sessions enregistre la
+    configuration de DÉBUT de session (audit historique). Les pencereler
+    (windows) gardent la trace du mode dans le JSONL via le champ sigma_mode.
+    """
+    if mode not in (0, 1, 2):
+        raise HTTPException(status_code=400, detail="mode must be 0, 1, or 2")
+
+    sess_flags = _session_flags.setdefault(session_id, {})
+    old_group = sess_flags.get("experiment_group", 2)
+
+    # Sauvegarder la Q-table du groupe courant avant la bascule pour ne pas
+    # perdre les updates en ligne accumulés depuis le début de session.
+    with _session_controllers_lock:
+        old_ctrl = _session_controllers.get(session_id)
+    if old_ctrl is not None and hasattr(old_ctrl, "save_qtable"):
+        try:
+            old_ctrl.save_qtable()
+        except Exception as e:
+            print(f"[PDDA] save_qtable lors de set_mode échoué : {e}")
+
+    # Recalculer les drapeaux de signaux (même mapping que /start_session).
+    _use_cam = _emotion_active and mode != 1
+    _use_beh = mode != 0
+    sess_flags.update({
+        "camera": _use_cam,
+        "dda_accuracy": _use_beh,
+        "dda_damage": _use_beh,
+        "dda_ttk": _use_beh,
+        "experiment_group": mode,
+    })
+
+    # Libérer le fork ; get_session_controller en construira un neuf au prochain
+    # /decide avec la bonne Q-table partagée et un EMA / prev_state réinitialisés.
+    drop_session_controller(session_id)
+
+    print(
+        f"[PDDA] Session #{session_id} : mode {old_group} ({_GROUP_NAMES.get(old_group, '?')}) "
+        f"-> {mode} ({_GROUP_NAMES[mode]})"
+    )
+    return {
+        "status": "ok",
+        "session_id": session_id,
+        "mode": mode,
+        "mode_name": _GROUP_NAMES[mode],
+    }
+
+
 @app.post("/end_session")
 def end_session(session_id: int = Depends(get_session_token), payload: dict | None = None) -> dict:
     """Marquer la session en cours comme terminée (définit l'horodatage ended_at).
@@ -957,6 +1015,10 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
         sigma, _ = compute_sigma(state, 0.5, flags=flags)
 
     # Construire l'enregistrement de journal
+    # sigma_mode : capture le mode actif lors du calcul de σ. Permet l'analyse
+    # ablation a posteriori (filtrer les pencereler par mode) sans avoir besoin
+    # d'ajouter une colonne à la table decision_windows.
+    _mode_idx = sess_flags.get("experiment_group", 2)
     log_entry = {
         "session_id": session_id,
         "window": payload.window_id,
@@ -969,6 +1031,7 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
         },
         "source": controller_id,
         "stress": round(sigma, 4),
+        "sigma_mode": _GROUP_NAMES.get(_mode_idx, "combined"),
     }
 
     meta_dict = {"controller": controller_id}

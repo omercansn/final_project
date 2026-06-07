@@ -342,6 +342,61 @@ public class PddaApiClient : MonoBehaviour
     }
 
     /// <summary>
+    /// Mode σ courant (0=caméra, 1=comportement, 2=combiné).
+    /// Suivi côté client pour afficher l'indicateur HUD sans interroger le serveur.
+    /// </summary>
+    public static int CurrentMode { get; private set; } =
+        PlayerPrefs.GetInt("ExperimentGroup", 2);
+
+    /// <summary>Délégué notifié à chaque bascule de mode réussie (utilisé par le HUD).</summary>
+    public static event Action<int> OnModeChanged;
+
+    /// <summary>
+    /// Demander au serveur de basculer le mode σ pour cette session.
+    /// Appelé par les touches 1/2/3 (voir SigmaModeController).
+    /// </summary>
+    public void RequestModeSwitch(int mode)
+    {
+        if (mode < 0 || mode > 2) return;
+        if (string.IsNullOrEmpty(SessionToken))
+        {
+            Debug.LogWarning("[PDDA] RequestModeSwitch : pas de session active.");
+            return;
+        }
+        StartCoroutine(SendSetModeRequest(mode));
+    }
+
+    private IEnumerator SendSetModeRequest(int mode)
+    {
+        string url = ServerBaseUrl.TrimEnd('/') + $"/set_mode?mode={mode}";
+        using UnityWebRequest request = UnityWebRequest.PostWwwForm(url, "");
+        request.SetRequestHeader(TokenHeader, SessionToken);
+        yield return request.SendWebRequest();
+
+        if (request.result == UnityWebRequest.Result.Success)
+        {
+            CurrentMode = mode;
+            OnModeChanged?.Invoke(mode);
+            Debug.Log($"[PDDA] Mode bascule -> {mode} ({ModeName(mode)})");
+        }
+        else
+        {
+            Debug.LogWarning($"[PDDA] set_mode echoue : {request.error}");
+        }
+    }
+
+    public static string ModeName(int mode)
+    {
+        switch (mode)
+        {
+            case 0: return "Camera";
+            case 1: return "Comportement";
+            case 2: return "Combine";
+            default: return "?";
+        }
+    }
+
+    /// <summary>
     /// Construit l'objet de requête à partir de l'instantané de télémétrie
     /// et des paramètres de difficulté courants.
     /// </summary>

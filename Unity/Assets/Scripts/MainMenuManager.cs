@@ -43,21 +43,15 @@ public class MainMenuManager : MonoBehaviour
     private Button _btnQuit;
     private GameObject _howToOverlay;
 
-    // ─── Toggles Paramètres DDA (internes, non affichés) ───
+    // ─── Toggles Paramètres DDA ───
+    // _tglCamera : consentement caméra (visible, l'utilisateur autorise
+    // explicitement getUserMedia). Le mode σ est choisi en jeu via 1/2/3.
     private Toggle _tglCamera;
-    private Toggle _tglAccuracy;
-    private Toggle _tglDamage;
-    private Toggle _tglTTK;
     private Toggle _tglNewPlayer;
     private Toggle _tglTopDown;
     private InputField _inputNickname;
     private Text _nickWarningText;
     private const int MaxNicknameLength = 32;
-
-    // 0 = Émotion, 1 = Comportement, 2 = Combiné
-    private int _selectedGroup = 2;
-    private Button[] _groupBtns = new Button[3];
-    private Image[]  _groupBtnImgs = new Image[3];
 
     private bool _isLoading = false;
 
@@ -327,77 +321,37 @@ public class MainMenuManager : MonoBehaviour
         nwRt.offsetMin = Vector2.zero;
         nwRt.offsetMax = Vector2.zero;
 
-        // --- Panel Groupe Expérimental ---
-        // Panel élargi vers le bas pour contenir les 3 boutons + 2 toggles
-        GameObject groupPanel = CreateUIObj("GroupPanel", _buttonContainer.transform);
+        // --- Panel Options ---
+        // L'ancien sélecteur de groupe (Émotion / Comportement / Combiné) a été
+        // retiré : le mode σ se bascule désormais en jeu via les touches 1/2/3.
+        // Ce panneau ne garde que les consentements et options de session.
+        GameObject groupPanel = CreateUIObj("OptionsPanel", _buttonContainer.transform);
         RectTransform gpRt = groupPanel.GetComponent<RectTransform>();
         gpRt.anchorMin = new Vector2(0.05f, 0.28f);
         gpRt.anchorMax = new Vector2(0.95f, 0.82f);
         gpRt.offsetMin = Vector2.zero;
         gpRt.offsetMax = Vector2.zero;
 
-        Text groupTitle = CreateText(groupPanel.transform, "GroupTitle",
-            LocalizationManager.Get("menu.dda.title"), 14, _accentColor, TextAnchor.MiddleLeft);
-        RectTransform gtRt = groupTitle.GetComponent<RectTransform>();
-        gtRt.anchorMin = new Vector2(0f, 0.89f);
-        gtRt.anchorMax = new Vector2(1f, 1f);
-        gtRt.offsetMin = new Vector2(6, 0);
-        gtRt.offsetMax = Vector2.zero;
+        // Note d'information sur la bascule runtime
+        Text modeInfo = CreateText(groupPanel.transform, "ModeInfo",
+            "Mode σ : 1=Caméra · 2=Comportement · 3=Combiné (en jeu)",
+            11, _subtitleColor, TextAnchor.MiddleCenter);
+        RectTransform miRt = modeInfo.GetComponent<RectTransform>();
+        miRt.anchorMin = new Vector2(0f, 0.84f);
+        miRt.anchorMax = new Vector2(1f, 0.99f);
+        miRt.offsetMin = miRt.offsetMax = Vector2.zero;
 
-        // 3 preset group buttons — occupent la moitié haute du panel
-        string[] groupKeys = { "menu.group.emotion", "menu.group.behavior", "menu.group.combined" };
-        float[] btnMinX = { 0.01f, 0.34f, 0.67f };
-        float[] btnMaxX = { 0.32f, 0.65f, 0.99f };
+        // Consentement caméra (visible) — requis pour pouvoir utiliser le mode 1 ou 3 en jeu.
+        _tglCamera = CreateToggle(groupPanel.transform, "TglCamera",
+            "Autoriser la caméra (analyse émotionnelle)", 0.60f);
+        _tglCamera.isOn = true;
 
-        for (int g = 0; g < 3; g++)
-        {
-            int groupIdx = g;
-            GameObject btnObj = CreateUIObj($"GroupBtn{g}", groupPanel.transform);
-            RectTransform bRt = btnObj.GetComponent<RectTransform>();
-            bRt.anchorMin = new Vector2(btnMinX[g], 0.50f);
-            bRt.anchorMax = new Vector2(btnMaxX[g], 0.87f);
-            bRt.offsetMin = bRt.offsetMax = Vector2.zero;
-
-            bool isSel = g == _selectedGroup;
-            Image bImg = btnObj.AddComponent<Image>();
-            bImg.color = isSel
-                ? new Color(_accentColor.r, _accentColor.g, _accentColor.b, 0.20f)
-                : _panelBg;
-            _groupBtnImgs[g] = bImg;
-
-            Outline bOut = btnObj.AddComponent<Outline>();
-            bOut.effectColor = new Color(_accentColor.r, _accentColor.g, _accentColor.b,
-                isSel ? 0.85f : 0.25f);
-            bOut.effectDistance = new Vector2(1, 1);
-
-            Button btn = btnObj.AddComponent<Button>();
-            btn.onClick.AddListener(() => AudioManager.Play("ui_click"));
-            btn.onClick.AddListener(() => SelectGroup(groupIdx));
-            _groupBtns[g] = btn;
-
-            Text bTxt = CreateText(btnObj.transform, "Lbl",
-                LocalizationManager.Get(groupKeys[g]),
-                12, isSel ? _accentColor : _subtitleColor,
-                TextAnchor.MiddleCenter);
-            RectTransform tRt2 = bTxt.GetComponent<RectTransform>();
-            tRt2.anchorMin = Vector2.zero; tRt2.anchorMax = Vector2.one;
-            tRt2.offsetMin = new Vector2(4, 4); tRt2.offsetMax = new Vector2(-4, -4);
-        }
-
-        // Toggles internes — non affichés, contrôlés par SelectGroup()
-        _tglCamera   = CreateHiddenToggle();
-        _tglAccuracy = CreateHiddenToggle();
-        _tglDamage   = CreateHiddenToggle();
-        _tglTTK      = CreateHiddenToggle();
-        SelectGroup(_selectedGroup);
-
-        // TopDown et NewPlayer dans la moitié basse du panel
         _tglTopDown = CreateToggle(groupPanel.transform, "TglTopDown",
-            LocalizationManager.Get("menu.topdown"), 0.26f);
+            LocalizationManager.Get("menu.topdown"), 0.34f);
         _tglTopDown.isOn = false;
 
         _tglNewPlayer = CreateToggle(groupPanel.transform, "TglNewPlayer",
-            LocalizationManager.Get("menu.newplayer"), 0.10f);
+            LocalizationManager.Get("menu.newplayer"), 0.08f);
         _tglNewPlayer.isOn = false;
 
         // Bouton 1 : Jouer
@@ -661,8 +615,10 @@ public class MainMenuManager : MonoBehaviour
         // Persist top-down camera mode — read by CameraStateController on scene load.
         PlayerPrefs.SetInt("TopDownMode", _tglTopDown != null && _tglTopDown.isOn ? 1 : 0);
 
-        // Persist experiment group for reference (0=Emotion, 1=Behavior, 2=Combined).
-        PlayerPrefs.SetInt("ExperimentGroup", _selectedGroup);
+        // Mode σ initial : toujours « combiné » (2). Le joueur bascule en jeu
+        // via les touches 1/2/3 ; le serveur change la Q-table active et
+        // réinitialise l'EMA via /set_mode.
+        PlayerPrefs.SetInt("ExperimentGroup", 2);
 
         // "Demarrer comme nouveau joueur" : flag one-shot lu par PddaApiClient
         // a la prochaine /start_session pour regenerer le device_id local et
@@ -677,7 +633,7 @@ public class MainMenuManager : MonoBehaviour
         if (isNewPlayer)
             PddaApiClient.ResetSessionFlag();
 
-        StartGame(_tglCamera.isOn, _tglAccuracy.isOn, _tglDamage.isOn, _tglTTK.isOn);
+        StartGame(_tglCamera.isOn);
     }
 
     private void OnQuit()
@@ -693,7 +649,7 @@ public class MainMenuManager : MonoBehaviour
     //  DÉMARRAGE DU JEU
     // ─────────────────────────────────────────────
 
-    private void StartGame(bool withCamera, bool withAccuracy, bool withDamage, bool withTTK)
+    private void StartGame(bool withCamera)
     {
         _isLoading = true;
         SetButtonsInteractable(false);
@@ -712,8 +668,9 @@ public class MainMenuManager : MonoBehaviour
         launcher.OnServerReady += OnServerReady;
         launcher.OnServerError += OnServerStartError;
 
-        // Lancer le serveur
-        launcher.StartServer(withCamera, withAccuracy, withDamage, withTTK);
+        // Le serveur démarre avec tous les signaux comportementaux ON ; le mode
+        // σ effectif est piloté par /set_mode en jeu (touches 1/2/3).
+        launcher.StartServer(withCamera);
     }
 
     private void OnServerReady()
@@ -769,52 +726,10 @@ public class MainMenuManager : MonoBehaviour
         if (_btnQuit != null) _btnQuit.interactable = interactable;
         if (_tglNewPlayer != null) _tglNewPlayer.interactable = interactable;
         if (_tglTopDown  != null) _tglTopDown.interactable  = interactable;
-        for (int i = 0; i < _groupBtns.Length; i++)
-            if (_groupBtns[i] != null) _groupBtns[i].interactable = interactable;
+        if (_tglCamera   != null) _tglCamera.interactable   = interactable;
     }
 
     // ─── FABRIQUE UI ───
-
-    /// <summary>Applique le preset de groupe et met à jour les boutons visuellement.</summary>
-    private void SelectGroup(int groupIdx)
-    {
-        _selectedGroup = groupIdx;
-
-        // Émotion=0 : caméra ON, stats OFF
-        // Comportement=1 : caméra OFF, stats ON
-        // Combiné=2 : tout ON
-        bool cam = groupIdx != 1;
-        bool stats = groupIdx != 0;
-        if (_tglCamera   != null) _tglCamera.isOn   = cam;
-        if (_tglAccuracy != null) _tglAccuracy.isOn  = stats;
-        if (_tglDamage   != null) _tglDamage.isOn    = stats;
-        if (_tglTTK      != null) _tglTTK.isOn       = stats;
-
-        // Mettre à jour les couleurs des boutons
-        Color selBg   = new Color(_accentColor.r, _accentColor.g, _accentColor.b, 0.25f);
-        Color unselBg = _panelBg;
-        for (int i = 0; i < 3; i++)
-        {
-            if (_groupBtnImgs[i] == null) continue;
-            bool sel = i == groupIdx;
-            _groupBtnImgs[i].color = sel ? selBg : unselBg;
-            Outline o = _groupBtnImgs[i].GetComponent<Outline>();
-            if (o != null)
-                o.effectColor = new Color(_accentColor.r, _accentColor.g, _accentColor.b,
-                    sel ? 0.85f : 0.25f);
-            Text lbl = _groupBtnImgs[i].GetComponentInChildren<Text>();
-            if (lbl != null) lbl.color = sel ? _accentColor : _subtitleColor;
-        }
-    }
-
-    /// <summary>Crée un Toggle invisible (pas de parent UI) utilisé uniquement comme valeur.</summary>
-    private Toggle CreateHiddenToggle()
-    {
-        GameObject obj = new GameObject("HiddenToggle");
-        obj.transform.SetParent(transform, false);
-        obj.SetActive(false);
-        return obj.AddComponent<Toggle>();
-    }
 
     private Toggle CreateToggle(Transform parent, string name, string label, float anchorY)
     {
