@@ -25,6 +25,10 @@ class TelemetryWindow:
     time_to_kill: float
     survival_time: float
     valence: float = 0.5  # Kamera duygu analizi skoru (0.0=Stresli, 1.0=Rahat)
+    # Sıkılma sinyali (boredom) — kamera ifadesizliği 5+ saniye sürerse True.
+    # Russell Circumplex modelinde "düşük arousal" köşesi. Aktif ise σ'yı
+    # düşürerek DDA'nın zorluğu artırmasını tetikler (sub-stimulation).
+    is_bored: bool = False
 
 
 @dataclass

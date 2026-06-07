@@ -138,6 +138,15 @@ class PDDAConfig:
         if use_camera:
             val_cam = 1.0 - state.valence
             final_stress = base_stress * (1 - w_cam) + val_cam * w_cam
-                
+
+            # ─── Boredom / sub-stimulation (Russell faible-arousal) ───
+            # Kamera 5+ saniyedir nötr ifadesizlik tespit ettiyse, σ'yı
+            # düşürerek DDA'nın zorluğu artırmasını tetikle. Csíkszentmihályi
+            # flow theory: sub-stimulation = sıkılma = stres kadar zararlı.
+            # 0.25 düşüş = bir bant (örn. "neutre" → "faible") atlatır,
+            # Q-learner prior'ları "intensifier" tarafına yönlenir.
+            if getattr(state, "is_bored", False):
+                final_stress = max(0.0, final_stress - 0.25)
+
         return min(1.0, max(0.0, final_stress))
 

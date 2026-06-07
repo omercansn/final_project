@@ -54,8 +54,17 @@ class WebEmotionState:
     # Diagnostic : on imprime les premières N frames pour vérifier la qualité
     _diag_frames_left: int = field(default=30, repr=False)
 
+    # ─── Boredom detection (Russell Circumplex : faible arousal) ───
+    # Si l'expressivité faciale (arousal) reste sous le seuil pendant N frames
+    # consécutives, on signale un état d'ennui — la zone "sous-stimulation"
+    # qui doit pousser le DDA à intensifier, pas à maintenir.
+    _consecutive_neutral: int = field(default=0, repr=False)
+    _BOREDOM_AROUSAL_THRESHOLD: float = 0.05
+    _BOREDOM_FRAMES_NEEDED: int = 5  # 5 frames @ 1 Hz ~= 5 s de "dead face"
+    _is_bored: bool = field(default=False, repr=False)
+
     def update(self, raw_valence: float, face_detected: bool,
-               diag: dict | None = None) -> None:
+               diag: dict | None = None, arousal: float = 0.0) -> None:
         """Met à jour l'état avec une nouvelle mesure de blendshapes.
 
         Args:
@@ -67,7 +76,8 @@ class WebEmotionState:
         with self._lock:
             # Pas de visage -> on ne touche pas à l'EMA, valence reste là où elle
             # était. Cela évite les chutes brutales quand le joueur tourne la
-            # tête une seconde.
+            # tête une seconde. On ne progresse pas non plus le compteur
+            # d'ennui — l'absence de visage n'est pas un signal d'expressivité.
             if not face_detected:
                 self.face_detected = False
                 self.last_update = time.time()
@@ -76,6 +86,24 @@ class WebEmotionState:
 
             self.face_detected = True
             self.last_update = time.time()
+
+            # ─── Boredom counter (Russell Circumplex faible-arousal) ───
+            # arousal = max blendshape activity (gulumseme, sok, kas catma…)
+            # Sustained dead face = boredom. Tetiklenirse get_dynamic_sigma
+            # final_stress'i azaltir → sigma duser → DDA intensifier secer.
+            if arousal < self._BOREDOM_AROUSAL_THRESHOLD:
+                self._consecutive_neutral += 1
+            else:
+                self._consecutive_neutral = 0
+            was_bored = self._is_bored
+            self._is_bored = self._consecutive_neutral >= self._BOREDOM_FRAMES_NEEDED
+            if self._is_bored and not was_bored:
+                print(
+                    f"[WebEmotion] Boredom detected — "
+                    f"{self._consecutive_neutral} frames nötr, sigma push -0.25"
+                )
+            elif not self._is_bored and was_bored:
+                print("[WebEmotion] Boredom released — yüz tekrar aktif")
 
             # Phase 1 : remplir la baseline
             if len(self._baseline_samples) < self._BASELINE_COUNT:
@@ -144,6 +172,15 @@ class WebEmotionState:
                 return 0.5
             return self.valence
 
+    def get_is_bored(self) -> bool:
+        """True si yüz son N saniyedir ifadesiz (gamer face / sub-stimulation)."""
+        with self._lock:
+            if time.time() - self.last_update > 10.0:
+                return False
+            if not self.face_detected:
+                return False
+            return self._is_bored
+
 
 # Dictionnaires par session_id — protégés par un verrou global léger
 _session_states: dict[int, WebEmotionState] = {}
@@ -188,9 +225,14 @@ _BLEND_NAMES = (
     "mouthSmileRight",
     "mouthFrownLeft",
     "mouthFrownRight",
-    "browDownLeft",
-    "browDownRight",
+    "mouthPressLeft",
+    "mouthPressRight",
+    "jawOpen",
+    "eyeWideLeft",
+    "eyeWideRight",
     "browInnerUp",
+    "eyeBlinkLeft",
+    "eyeBlinkRight",
 )
 
 
@@ -256,31 +298,44 @@ def _extract_blendshapes(blendshape_list) -> dict:
     return out
 
 
-def _valence_from_blendshapes(bs: dict) -> float:
-    """Calculer la valence ∈ [0, 1] à partir des blendshapes FACS.
+def _valence_arousal_from_blendshapes(bs: dict) -> tuple[float, float]:
+    """Calculer (valence, arousal) FPS-spesifik blendshape kompozitlerinden.
 
-    0.5  = neutre
-    > 0.5 = positif (sourire, sourcils détendus)
-    < 0.5 = négatif (froncement de sourcils, moue)
+    Valence (0=stres, 1=pozitif) : kullanıcı testlerinde FPS bağlamında
+    `browDown` "konsantrasyon"u stres olarak yanlış okuyordu — kaldırıldı.
+    Yerine `jawOpen` (şok ağız açma) ve `eyeWide` (alert/ürkme) eklendi.
 
-    Les coefficients sont volontairement asymétriques : on pénalise plus fort
-    les indices négatifs (frown / brow_down) que ce qu'on récompense pour un
-    sourire — un joueur stressé ne sourit pas mais montre clairement les
-    autres signaux.
+    Arousal (0=ifadesiz, 1=çok aktif) : herhangi bir FACS unit'inin maksimum
+    aktivasyonu. Düşük değer = "gamer face" / sıkılma sinyali.
     """
-    smile = 0.5 * (bs["mouthSmileLeft"]  + bs["mouthSmileRight"])
-    frown = 0.5 * (bs["mouthFrownLeft"]  + bs["mouthFrownRight"])
-    brow_down = 0.5 * (bs["browDownLeft"] + bs["browDownRight"])
-    brow_inner_up = bs["browInnerUp"]  # sourcils internes haut = inquiétude
+    smile        = 0.5 * (bs["mouthSmileLeft"]  + bs["mouthSmileRight"])
+    frown        = 0.5 * (bs["mouthFrownLeft"]  + bs["mouthFrownRight"])
+    mouth_press  = 0.5 * (bs["mouthPressLeft"]  + bs["mouthPressRight"])
+    jaw_open     = bs["jawOpen"]
+    eye_wide     = 0.5 * (bs["eyeWideLeft"]     + bs["eyeWideRight"])
+    brow_inner_up = bs["browInnerUp"]
 
+    # Valence : pozitif - negatif sentiment
     raw = (
         0.5
-        + 0.45 * smile
-        - 0.35 * frown
-        - 0.25 * brow_down
+        + 0.40 * smile
+        - 0.30 * jaw_open
+        - 0.25 * eye_wide
+        - 0.20 * frown
+        - 0.15 * mouth_press
         - 0.10 * brow_inner_up
     )
-    return float(max(0.0, min(1.0, raw)))
+    valence = float(max(0.0, min(1.0, raw)))
+
+    # Arousal : herhangi bir ifade aktif mi? (boredom detection için)
+    arousal = float(max(smile, frown, jaw_open, eye_wide, mouth_press, brow_inner_up))
+
+    return valence, arousal
+
+
+def _is_blink_frame(bs: dict, threshold: float = 0.6) -> bool:
+    """Her iki göz de kapalıysa frame'i atla — analiz gürültüsü olur."""
+    return bs["eyeBlinkLeft"] > threshold and bs["eyeBlinkRight"] > threshold
 
 
 # =====================================================================
@@ -319,14 +374,20 @@ def feed_frame(jpeg_bytes: bytes, session_id: int) -> None:
             return
 
         bs = _extract_blendshapes(result.face_blendshapes[0])
-        v = _valence_from_blendshapes(bs)
-        # On ne loge qu'un sous-ensemble pour garder la ligne lisible
+
+        # Göz kırpma frame'ini at — analiz gürültüsü olur, baseline'ı bozar.
+        if _is_blink_frame(bs):
+            return
+
+        v, arousal = _valence_arousal_from_blendshapes(bs)
         diag = {
             "smi": 0.5 * (bs["mouthSmileLeft"] + bs["mouthSmileRight"]),
+            "jaw": bs["jawOpen"],
+            "eyW": 0.5 * (bs["eyeWideLeft"]    + bs["eyeWideRight"]),
             "frw": 0.5 * (bs["mouthFrownLeft"] + bs["mouthFrownRight"]),
-            "bdn": 0.5 * (bs["browDownLeft"]   + bs["browDownRight"]),
+            "aro": arousal,
         }
-        state.update(v, True, diag=diag)
+        state.update(v, True, diag=diag, arousal=arousal)
     except Exception as e:
         print(f"[WebEmotion] feed_frame error (session {session_id}): {e}")
         state.update(0.5, False)

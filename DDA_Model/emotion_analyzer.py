@@ -63,11 +63,18 @@ class EmotionState:
     # Évite que la concentration silencieuse soit interprétée comme du stress.
     _DEAD_ZONE_THRESHOLD: float = 0.12
 
+    # ─── Boredom detection (Russell Circumplex faible-arousal) ───
+    _consecutive_neutral: int = field(default=0, repr=False)
+    _BOREDOM_AROUSAL_THRESHOLD: float = 0.05
+    _BOREDOM_FRAMES_NEEDED: int = 10  # 10 frames @ 2 FPS = 5 s
+    _is_bored: bool = field(default=False, repr=False)
+
     def update(
         self,
         valence: float,
         face_detected: bool,
         signature: list[float] | None = None,
+        arousal: float = 0.0,
     ) -> None:
         """Mettre à jour l'état de manière thread-safe.
 
@@ -110,6 +117,32 @@ class EmotionState:
             self.last_update = time.time()
             if signature is not None:
                 self.latest_signature = signature.copy()
+
+            # ─── Boredom detection ───
+            # arousal hesabı caller'da yapılıyor; burada sadece counter.
+            # Yüz tespit edilmediyse counter sıfırlanır (no-face != boredom).
+            if face_detected and arousal < self._BOREDOM_AROUSAL_THRESHOLD:
+                self._consecutive_neutral += 1
+            else:
+                self._consecutive_neutral = 0
+            was_bored = self._is_bored
+            self._is_bored = self._consecutive_neutral >= self._BOREDOM_FRAMES_NEEDED
+            if self._is_bored and not was_bored:
+                print(
+                    f"[EmotionAnalyzer] Boredom detected — "
+                    f"{self._consecutive_neutral} frames nötr, sigma push -0.25"
+                )
+            elif not self._is_bored and was_bored:
+                print("[EmotionAnalyzer] Boredom released — yüz tekrar aktif")
+
+    def get_is_bored(self) -> bool:
+        """True si yüz son N saniyedir ifadesiz (gamer face)."""
+        with self._lock:
+            if time.time() - self.last_update > 10.0:
+                return False
+            if not self.face_detected:
+                return False
+            return self._is_bored
 
     def get_latest_signature(self) -> list[float] | None:
         """Retourner la derniere signature faciale, si disponible."""
@@ -160,9 +193,14 @@ _BLEND_NAMES = (
     "mouthSmileRight",
     "mouthFrownLeft",
     "mouthFrownRight",
-    "browDownLeft",
-    "browDownRight",
+    "mouthPressLeft",
+    "mouthPressRight",
+    "jawOpen",
+    "eyeWideLeft",
+    "eyeWideRight",
     "browInnerUp",
+    "eyeBlinkLeft",
+    "eyeBlinkRight",
 )
 
 
@@ -176,21 +214,34 @@ def _extract_blendshapes(blendshape_list) -> dict:
     return out
 
 
-def _valence_from_blendshapes(bs: dict) -> float:
-    """Calculer la valence ∈ [0, 1] à partir des blendshapes FACS."""
-    smile = 0.5 * (bs["mouthSmileLeft"]  + bs["mouthSmileRight"])
-    frown = 0.5 * (bs["mouthFrownLeft"]  + bs["mouthFrownRight"])
-    brow_down = 0.5 * (bs["browDownLeft"] + bs["browDownRight"])
+def _valence_arousal_from_blendshapes(bs: dict) -> tuple[float, float]:
+    """Calculer (valence, arousal) FPS-spesifik kompozitleri.
+
+    Aynı formül web_emotion.py ile, mantığı için oradaki docstring'e bak.
+    """
+    smile        = 0.5 * (bs["mouthSmileLeft"]  + bs["mouthSmileRight"])
+    frown        = 0.5 * (bs["mouthFrownLeft"]  + bs["mouthFrownRight"])
+    mouth_press  = 0.5 * (bs["mouthPressLeft"]  + bs["mouthPressRight"])
+    jaw_open     = bs["jawOpen"]
+    eye_wide     = 0.5 * (bs["eyeWideLeft"]     + bs["eyeWideRight"])
     brow_inner_up = bs["browInnerUp"]
 
     raw = (
         0.5
-        + 0.45 * smile
-        - 0.35 * frown
-        - 0.25 * brow_down
+        + 0.40 * smile
+        - 0.30 * jaw_open
+        - 0.25 * eye_wide
+        - 0.20 * frown
+        - 0.15 * mouth_press
         - 0.10 * brow_inner_up
     )
-    return float(max(0.0, min(1.0, raw)))
+    valence = float(max(0.0, min(1.0, raw)))
+    arousal = float(max(smile, frown, jaw_open, eye_wide, mouth_press, brow_inner_up))
+    return valence, arousal
+
+
+def _is_blink_frame(bs: dict, threshold: float = 0.6) -> bool:
+    return bs["eyeBlinkLeft"] > threshold and bs["eyeBlinkRight"] > threshold
 
 def _extract_face_signature(landmarks) -> list[float]:
     """Extraire une signature faciale legere basee sur les proportions."""
@@ -299,20 +350,30 @@ def _camera_loop(
 
             if result.face_landmarks and result.face_blendshapes:
                 bs = _extract_blendshapes(result.face_blendshapes[0])
-                valence = _valence_from_blendshapes(bs)
-                signature = _extract_face_signature(result.face_landmarks[0])
-                emotion_state.update(valence, face_detected=True, signature=signature)
-                if diag_left > 0:
-                    diag_left -= 1
-                    smi = 0.5 * (bs["mouthSmileLeft"] + bs["mouthSmileRight"])
-                    frw = 0.5 * (bs["mouthFrownLeft"] + bs["mouthFrownRight"])
-                    bdn = 0.5 * (bs["browDownLeft"]   + bs["browDownRight"])
-                    print(
-                        f"[EmotionAnalyzer diag] raw={valence:.3f} "
-                        f"bs=smi={smi:.2f},frw={frw:.2f},bdn={bdn:.2f}"
+
+                # Blink frame'ini at — analiz gürültüsü olur.
+                if _is_blink_frame(bs):
+                    pass
+                else:
+                    valence, arousal = _valence_arousal_from_blendshapes(bs)
+                    signature = _extract_face_signature(result.face_landmarks[0])
+                    emotion_state.update(
+                        valence, face_detected=True, signature=signature,
+                        arousal=arousal,
                     )
+                    if diag_left > 0:
+                        diag_left -= 1
+                        smi = 0.5 * (bs["mouthSmileLeft"] + bs["mouthSmileRight"])
+                        jaw = bs["jawOpen"]
+                        eyw = 0.5 * (bs["eyeWideLeft"]    + bs["eyeWideRight"])
+                        frw = 0.5 * (bs["mouthFrownLeft"] + bs["mouthFrownRight"])
+                        print(
+                            f"[EmotionAnalyzer diag] val={valence:.3f} aro={arousal:.3f} "
+                            f"bs=smi={smi:.2f},jaw={jaw:.2f},eyW={eyw:.2f},frw={frw:.2f}"
+                        )
             else:
-                emotion_state.update(0.5, face_detected=False, signature=None)
+                emotion_state.update(0.5, face_detected=False, signature=None,
+                                     arousal=0.0)
 
             global _latest_frame_jpeg
             ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])

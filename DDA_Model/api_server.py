@@ -982,11 +982,15 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
 
     # Convertir la charge utile Pydantic en structures internes
     current_valence = 0.5
+    current_is_bored = False
     if flags.use_camera and _emotion_mode == "upload":
-        current_valence = get_session_state(session_id).get_valence()
+        _sess_es = get_session_state(session_id)
+        current_valence = _sess_es.get_valence()
+        current_is_bored = _sess_es.get_is_bored()
     elif flags.use_camera and _emotion_mode == "webcam":
         from emotion_analyzer import emotion_state as _es
         current_valence = _es.get_valence()
+        current_is_bored = _es.get_is_bored()
 
     state = TelemetryWindow(
         accuracy=payload.state.accuracy,
@@ -994,6 +998,7 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
         time_to_kill=payload.state.time_to_kill,
         survival_time=payload.state.survival_time,
         valence=current_valence,
+        is_bored=current_is_bored,
     )
     current = DifficultyParams(
         spawn_interval=payload.current_difficulty.spawn_interval,
@@ -1044,6 +1049,7 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
     # pour que les logs reflètent ce qui a vraiment compté dans le σ de cette session.
     if flags.use_camera:
         log_entry["valence"] = current_valence
+        log_entry["is_bored"] = current_is_bored
 
     # Ajouter les données cumulatives de session si présentes
     if payload.session is not None:
