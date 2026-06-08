@@ -100,7 +100,7 @@ public class GameHUDManager : MonoBehaviour
         if (gameObject.GetComponent<SigmaModeController>() == null)
             gameObject.AddComponent<SigmaModeController>();
 
-        // Minimap (sol üst, GTA SA tarzı sabit kuzey-yukarı)
+        // Mini-carte (style GTA SA : orientation fixe Nord vers le haut)
         if (gameObject.GetComponent<MinimapController>() == null)
             gameObject.AddComponent<MinimapController>().Initialize(mainCanvas.transform, accentColor);
     }

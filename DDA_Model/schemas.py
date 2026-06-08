@@ -24,10 +24,10 @@ class TelemetryWindow:
     damage_taken: float
     time_to_kill: float
     survival_time: float
-    valence: float = 0.5  # Kamera duygu analizi skoru (0.0=Stresli, 1.0=Rahat)
-    # Sıkılma sinyali (boredom) — kamera ifadesizliği 5+ saniye sürerse True.
-    # Russell Circumplex modelinde "düşük arousal" köşesi. Aktif ise σ'yı
-    # düşürerek DDA'nın zorluğu artırmasını tetikler (sub-stimulation).
+    valence: float = 0.5  # Score d'analyse émotionnelle caméra (0.0=stressé, 1.0=détendu).
+    # Signal d'ennui (boredom) — True si l'inexpressivité faciale dépasse 5 s.
+    # Correspond au coin « faible arousal » du modèle Circumplex de Russell.
+    # Si actif, abaisse σ pour pousser le DDA à intensifier (sous-stimulation).
     is_bored: bool = False
 
 

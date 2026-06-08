@@ -782,7 +782,7 @@ def set_mode(mode: int, session_id: int = Depends(get_session_token)) -> dict:
          repart à 0.5, prev_state effacé, cooldowns remis à zéro).
 
     Le changement n'écrit pas dans la BDD : la table sessions enregistre la
-    configuration de DÉBUT de session (audit historique). Les pencereler
+    configuration de DÉBUT de session (audit historique). Les fenêtres
     (windows) gardent la trace du mode dans le JSONL via le champ sigma_mode.
     """
     if mode not in (0, 1, 2):
@@ -1021,7 +1021,7 @@ def decide(payload: DecideRequest, session_id: int = Depends(get_session_token))
 
     # Construire l'enregistrement de journal
     # sigma_mode : capture le mode actif lors du calcul de σ. Permet l'analyse
-    # ablation a posteriori (filtrer les pencereler par mode) sans avoir besoin
+    # ablation a posteriori (filtrer les fenêtres par mode) sans avoir besoin
     # d'ajouter une colonne à la table decision_windows.
     _mode_idx = sess_flags.get("experiment_group", 2)
     log_entry = {

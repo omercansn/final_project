@@ -160,7 +160,7 @@ public class InGameMenuManager : MonoBehaviour
         {
             Debug.LogWarning("[InGameMenu] UI references invalides — reconstruction.");
             CreatePauseMenuUI();
-            if (webcamDisplay == null) return; // give up if rebuild failed
+            if (webcamDisplay == null) return; // abandonner si la reconstruction échoue
         }
 
         isWebcamActive = !isWebcamActive;

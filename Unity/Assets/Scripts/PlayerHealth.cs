@@ -52,29 +52,33 @@ public class PlayerHealth : MonoBehaviour
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
         }
 
-        // Vérification de la chute hors limites (Out of Bounds)
+        // Vérification de la chute hors limites — désormais mortelle.
+        // L'ancien comportement (téléportation au spawn) annulait toute
+        // pénalité, ce qui permettait au joueur de tomber sans risque.
+        // Maintenant : chute = mort immédiate = consomme une vie.
         if (transform.position.y < fall_threshold_y)
         {
-            teleport_to_spawn();
+            DieFromFall();
         }
     }
 
     /// <summary>
-    /// Téléporte le joueur au point d'apparition initial.
-    /// Désactive temporairement le CharacterController pour
-    /// permettre le déplacement forcé de la position.
+    /// Mort par chute hors limites. SFX dédié puis séquence de mort
+    /// standard (qui consomme une vie via GameManager.PlayerDied).
     /// </summary>
-    private void teleport_to_spawn()
+    private void DieFromFall()
     {
-        CharacterController cc = GetComponent<CharacterController>();
-        if (cc != null) cc.enabled = false;
-        
-        transform.position = initial_spawn_position;
-        
-        if (cc != null) cc.enabled = true;
-        
-        Debug.Log(
-            "Joueur téléporté au point d'apparition après une chute.");
+        if (isDead) return;
+        Debug.Log("Joueur tombé hors de l'arène — mort instantanée.");
+        // Impact court (hit) puis le SFX de mort sera joué par Die() lui-même.
+        // « hit » est réutilisé faute d'un asset dédié à la chute.
+        // AudioManager.Play("hit", 1.0f);
+        // Forcer les PV à 0 et déclencher la séquence de mort standard,
+        // pour que la télémétrie + Game Over / respawn passent par la
+        // même voie qu'une mort par dégâts ennemis.
+        currentHealth = 0f;
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        Die();
     }
 
     /// <summary>

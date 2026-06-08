@@ -63,10 +63,13 @@ class EmotionState:
     # Évite que la concentration silencieuse soit interprétée comme du stress.
     _DEAD_ZONE_THRESHOLD: float = 0.12
 
-    # ─── Boredom detection (Russell Circumplex faible-arousal) ───
-    _consecutive_neutral: int = field(default=0, repr=False)
-    _BOREDOM_AROUSAL_THRESHOLD: float = 0.05
-    _BOREDOM_FRAMES_NEEDED: int = 10  # 10 frames @ 2 FPS = 5 s
+    # ─── Détection d'ennui (Russell Circumplex faible-arousal) ───
+    # Seuils harmonisés avec web_emotion.py après itération 1 (0.05 / 10 frames)
+    # sur-détectait dans le cas réel : on bascule sur une moyenne glissante
+    # plus stricte.
+    _arousal_history: list = field(default_factory=list, repr=False)
+    _AROUSAL_WINDOW: int = 20  # 20 frames @ 2 FPS = 10 s rolling
+    _BOREDOM_AROUSAL_MEAN: float = 0.08
     _is_bored: bool = field(default=False, repr=False)
 
     def update(
@@ -118,25 +121,30 @@ class EmotionState:
             if signature is not None:
                 self.latest_signature = signature.copy()
 
-            # ─── Boredom detection ───
-            # arousal hesabı caller'da yapılıyor; burada sadece counter.
-            # Yüz tespit edilmediyse counter sıfırlanır (no-face != boredom).
-            if face_detected and arousal < self._BOREDOM_AROUSAL_THRESHOLD:
-                self._consecutive_neutral += 1
+            # ─── Détection d'ennui (moyenne glissante d'arousal) ───
+            # Plus tolérant aux micro-mouvements qu'un compteur consécutif strict.
+            if face_detected:
+                self._arousal_history.append(arousal)
+                if len(self._arousal_history) > self._AROUSAL_WINDOW:
+                    self._arousal_history.pop(0)
             else:
-                self._consecutive_neutral = 0
+                # Pas de visage = pas de signal d'expressivité — on ne progresse pas.
+                pass
             was_bored = self._is_bored
-            self._is_bored = self._consecutive_neutral >= self._BOREDOM_FRAMES_NEEDED
+            if len(self._arousal_history) >= self._AROUSAL_WINDOW:
+                mean_arousal = sum(self._arousal_history) / len(self._arousal_history)
+                self._is_bored = mean_arousal < self._BOREDOM_AROUSAL_MEAN
             if self._is_bored and not was_bored:
+                mean_arousal = sum(self._arousal_history) / len(self._arousal_history)
                 print(
-                    f"[EmotionAnalyzer] Boredom detected — "
-                    f"{self._consecutive_neutral} frames nötr, sigma push -0.25"
+                    f"[EmotionAnalyzer] Boredom detected — rolling arousal "
+                    f"{mean_arousal:.3f} < {self._BOREDOM_AROUSAL_MEAN}, sigma push -0.10"
                 )
             elif not self._is_bored and was_bored:
-                print("[EmotionAnalyzer] Boredom released — yüz tekrar aktif")
+                print("[EmotionAnalyzer] Boredom released — visage à nouveau actif")
 
     def get_is_bored(self) -> bool:
-        """True si yüz son N saniyedir ifadesiz (gamer face)."""
+        """True si le visage est resté inexpressif pendant N secondes (gamer face)."""
         with self._lock:
             if time.time() - self.last_update > 10.0:
                 return False
@@ -215,9 +223,9 @@ def _extract_blendshapes(blendshape_list) -> dict:
 
 
 def _valence_arousal_from_blendshapes(bs: dict) -> tuple[float, float]:
-    """Calculer (valence, arousal) FPS-spesifik kompozitleri.
+    """Calculer (valence, arousal) à partir des composites blendshapes FPS.
 
-    Aynı formül web_emotion.py ile, mantığı için oradaki docstring'e bak.
+    Formule identique à web_emotion.py ; voir le docstring là-bas pour la logique.
     """
     smile        = 0.5 * (bs["mouthSmileLeft"]  + bs["mouthSmileRight"])
     frown        = 0.5 * (bs["mouthFrownLeft"]  + bs["mouthFrownRight"])
@@ -351,7 +359,7 @@ def _camera_loop(
             if result.face_landmarks and result.face_blendshapes:
                 bs = _extract_blendshapes(result.face_blendshapes[0])
 
-                # Blink frame'ini at — analiz gürültüsü olur.
+                # Ignorer la frame de clignement — bruit d'analyse.
                 if _is_blink_frame(bs):
                     pass
                 else:

@@ -2,16 +2,17 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Ecoute les touches 1 / 2 / 3 et demande au serveur de basculer le mode σ
+/// Écoute les touches 1 / 2 / 3 et demande au serveur de basculer le mode σ
 /// pour la session en cours.
 ///
-/// Mapping :
-///   1 -> Camera seule (groupe 0)
-///   2 -> Comportement seul (groupe 1)
-///   3 -> Combine (groupe 2)
+/// Correspondance :
+///   1 → Caméra seule (groupe 0)
+///   2 → Comportement seul (groupe 1)
+///   3 → Combiné (groupe 2)
 ///
-/// Le mode change le calcul de σ et la Q-table active. L'EMA et l'etat
-/// ephemere du controleur sont reinitialises cote serveur a chaque bascule.
+/// Le changement de mode modifie le calcul de σ et la Q-table active.
+/// L'EMA et l'état éphémère du contrôleur sont réinitialisés côté serveur
+/// à chaque bascule.
 /// </summary>
 public class SigmaModeController : MonoBehaviour
 {
@@ -30,7 +31,7 @@ public class SigmaModeController : MonoBehaviour
             if (_client == null) return;
         }
 
-        // Bloquer si la partie est terminee ou en pause.
+        // Bloquer si la partie est terminée ou en pause.
         if (GameManager.Instance != null && GameManager.Instance.isGameOver) return;
 
         Keyboard kb = Keyboard.current;

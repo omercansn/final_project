@@ -4,17 +4,19 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// Minimap sabit (harita sabit, player ve dusmanlar uzerinde hareket eder).
-/// Sag alt kose, ~%15 ekran. Player = yesil kare, dusmanlar = kirmizi yuvarlak.
-/// Harita sinirlari EnemySpawnManager.spawnPoints'in bounding box'undan + padding
-/// olarak otomatik hesaplanir (sahne dizilimi degisirse otomatik adapte olur).
-/// M tusu ile aç/kapat.
+/// Mini-carte style GTA SA : orientation fixe (Nord vers le haut), coin
+/// inférieur droit, ~15 % de l'écran. Joueur = carré vert, ennemis = ronds
+/// rouges. Le rendu est entièrement à base d'UI (pas de Camera + RenderTexture)
+/// — chaque frame, les positions monde sont converties en UV de la mini-carte.
+/// Les bornes de l'arène sont calculées automatiquement à partir de la
+/// bounding box des spawn points + padding, donc s'adaptent au layout de scène.
+/// La touche M bascule l'affichage.
 /// </summary>
 public class MinimapController : MonoBehaviour
 {
-    // Spawn point bounding box'ina eklenen metre cinsinden kenar pay
+    // Padding ajouté autour de la bounding box des spawn points (mètres).
     [SerializeField] private float arenaPadding = 8f;
-    // Spawn point bulunamazsa kullanilan yedek tam genislik (metre)
+    // Largeur de repli si aucun spawn point n'est disponible (mètres).
     [SerializeField] private float fallbackArenaSize = 80f;
 
     private GameObject _root;
@@ -23,22 +25,22 @@ public class MinimapController : MonoBehaviour
     private Transform _playerTf;
     private readonly List<RectTransform> _enemyPool = new List<RectTransform>();
 
-    // Arena dunyada (XZ duzleminde) kapsadigi dortgen — sabit
+    // Rectangle XZ que l'arène occupe dans le monde — fixe pendant la session.
     private Vector2 _arenaCenter;
-    private Vector2 _arenaSize; // genislik (X), derinlik (Z)
+    private Vector2 _arenaSize; // largeur (X), profondeur (Z)
 
     private static Sprite _squareSprite;
     private static Sprite _circleSprite;
 
     public void Initialize(Transform canvasParent, Color accent)
     {
-        // %15 boyut (1080 referans = ~162 px)
+        // Taille 15 % (référence 1080 = ~162 px).
         float size = 1080f * 0.15f;
 
         _root = new GameObject("Minimap", typeof(RectTransform));
         _root.transform.SetParent(canvasParent, false);
         RectTransform rootRt = _root.GetComponent<RectTransform>();
-        // Sag alt kose, kose iceriye 15 px margin
+        // Coin inférieur droit, marge de 15 px par rapport au bord.
         rootRt.anchorMin = rootRt.anchorMax = rootRt.pivot = new Vector2(1, 0);
         rootRt.anchoredPosition = new Vector2(-15, 15);
         rootRt.sizeDelta = new Vector2(size, size);
@@ -58,7 +60,7 @@ public class MinimapController : MonoBehaviour
         _mapRect.offsetMin = new Vector2(4, 4);
         _mapRect.offsetMax = new Vector2(-4, -4);
 
-        // Player icon (yesil kare) — pozisyonu Update'te hesaplanir
+        // Icône du joueur (carré vert) — position calculée à chaque Update.
         _playerIcon = CreateMarker(_mapRect, GetSquareSprite(),
             new Color(0.2f, 0.95f, 0.4f, 1f), new Vector2(11, 11));
 
@@ -69,8 +71,8 @@ public class MinimapController : MonoBehaviour
     }
 
     /// <summary>
-    /// Sahnedeki tum spawn point'lerin bounding box'unu hesapla.
-    /// Bulunamazsa player merkezli yedek dortgen kullan.
+    /// Calculer la bounding box de tous les spawn points de la scène.
+    /// Si aucun n'est trouvé, retombe sur un carré centré sur le joueur.
     /// </summary>
     private void ComputeArenaBounds()
     {
@@ -88,7 +90,7 @@ public class MinimapController : MonoBehaviour
                 if (p.z < minZ) minZ = p.z;
                 if (p.z > maxZ) maxZ = p.z;
             }
-            // Padding'i tum kenarlara ekle
+            // Padding ajouté sur les quatre côtés.
             minX -= arenaPadding; maxX += arenaPadding;
             minZ -= arenaPadding; maxZ += arenaPadding;
             _arenaCenter = new Vector2((minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f);
@@ -96,7 +98,7 @@ public class MinimapController : MonoBehaviour
         }
         else
         {
-            // Fallback: player merkezli kare
+            // Repli : carré centré sur le joueur.
             Vector3 c = _playerTf != null ? _playerTf.position : Vector3.zero;
             _arenaCenter = new Vector2(c.x, c.z);
             _arenaSize = new Vector2(fallbackArenaSize, fallbackArenaSize);
@@ -115,11 +117,11 @@ public class MinimapController : MonoBehaviour
             var pc = FindFirstObjectByType<PlayerController>();
             if (pc == null) return;
             _playerTf = pc.transform;
-            // Player ilk kez bulunduysa, arena bounds yedek modundaysa yeniden hesapla
+            // Si le joueur vient d'être trouvé et que l'arène est encore en repli, recalculer.
             if (_arenaSize == Vector2.zero) ComputeArenaBounds();
         }
 
-        // World (XZ) -> map UV (-0.5..+0.5) -> map pixel
+        // Monde (XZ) → UV de la carte (-0.5..+0.5) → pixel de la carte.
         Rect r = _mapRect.rect;
         _playerIcon.anchoredPosition = WorldToMap(_playerTf.position, r);
 
@@ -144,8 +146,8 @@ public class MinimapController : MonoBehaviour
     }
 
     /// <summary>
-    /// Dunya pozisyonunu (XZ) minimap'in anchoredPosition'una cevirir.
-    /// Arena disindaki noktalar haritanin kenarina clamp edilir.
+    /// Convertit une position monde (XZ) en anchoredPosition sur la mini-carte.
+    /// Les positions hors arène sont clampées sur le bord du rectangle.
     /// </summary>
     private Vector2 WorldToMap(Vector3 worldPos, Rect mapRect)
     {

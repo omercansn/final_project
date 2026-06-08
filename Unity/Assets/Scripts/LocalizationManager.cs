@@ -188,6 +188,14 @@ public static class LocalizationManager
             )
         },
         {
+            "menu.camera.consent",
+            new Entry(
+                "Autoriser la caméra (analyse émotionnelle)",
+                "Allow camera (emotion analysis)",
+                "Kameraya izin ver (duygu analizi)"
+            )
+        },
+        {
             "menu.status.ready",
             new Entry(
                 "Prêt. Sélectionnez un mode de jeu.",
@@ -274,6 +282,9 @@ public static class LocalizationManager
         { "howto.minimap",    new Entry("Mini-carte (afficher / cacher)",
                                        "Minimap (show / hide)",
                                        "Mini harita (göster / gizle)") },
+        { "howto.fall",       new Entry("Chuter hors de l'arène = mort instantanée",
+                                       "Falling off the arena = instant death",
+                                       "Arenadan düşmek = anında ölüm") },
         { "howto.pause",      new Entry("Pause / Menu", "Pause / Menu", "Duraklat / Menü") },
         {
             "howto.debug",

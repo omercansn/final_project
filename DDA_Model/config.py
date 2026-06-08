@@ -94,24 +94,24 @@ class PDDAConfig:
         w_dmg = weight_dmg / total_weight
         w_ttk = weight_ttk / total_weight
 
-        # 1. AFK / Pasiflik Kontrolü
-        # Oyuncu pencerenin tümünü ayakta geçirip hiç engage etmediyse
-        # (hiç hasar almadan ve hiç düşman öldürmeden) saklanıyor olabilir.
-        # Stresi 1.0 (kritik) yaparak DDA sistemine "zorluğu düşür ki oyuncu
-        # yeniden engage etsin" sinyali veriyoruz. Detaylar için
-        # `dda_utils.is_likely_afk` docstring'i.
+        # 1. Détection AFK / passivité
+        # Si le joueur a passé la fenêtre entière sans engager — aucun dégât
+        # subi et aucun ennemi tué — il se cache peut-être. On force le stress
+        # à 1.0 (critique) pour signaler au DDA « réduis la difficulté pour
+        # que le joueur ré-engage ». Détails dans le docstring de
+        # `dda_utils.is_likely_afk`.
         from dda_utils import is_likely_afk, RECENT_DEATH_THRESHOLD
         if is_likely_afk(state):
             return 1.0
 
-        # 2. Kamera Çarpanı / Override Mantığı
+        # 2. Logique du multiplicateur / override caméra
         base_stress = 0.0
         base_weight = w_acc + w_dmg + w_ttk
 
         if base_weight > 0:
-            # 5 HP deadzone: grazes/bumps (≤5 HP) are ignored entirely.
-            # Normalise over 20 HP instead of 15 so that moderate hits at
-            # high difficulty don't immediately spike sigma to "élevé".
+            # Zone morte de 5 HP : les égratignures (≤5 HP) sont totalement ignorées.
+            # Normalisation sur 20 HP au lieu de 15 pour qu'un dégât modéré en
+            # difficulté élevée ne fasse pas immédiatement bondir σ vers « élevé ».
             raw_dmg = max(0.0, state.damage_taken - 5.0)
             val_dmg = min(1.0, raw_dmg / 20.0) if use_dmg else 0.0
             if use_ttk and state.time_to_kill > 0:
@@ -121,7 +121,7 @@ class PDDAConfig:
             val_acc = max(0.0, 1.0 - state.accuracy) if use_acc else 0.0
             base_stress = (w_dmg * val_dmg + w_ttk * val_ttk + w_acc * val_acc) / base_weight
 
-        # Kaçma/panik dedektörü: hayatta + hasar var + kill yok + düşük isabet
+        # Détecteur de fuite / panique : vivant + dégâts subis + aucun kill + faible précision
         if (
             state.survival_time >= RECENT_DEATH_THRESHOLD
             and state.damage_taken > 0.0
@@ -130,23 +130,24 @@ class PDDAConfig:
         ):
             base_stress = min(1.0, base_stress * 1.25 + 0.10)
 
-        # Kamera etkisi: ağırlıklı ortalama (simetrik, saldırgan katsayı yok)
-        # val_cam = 0.0 → çok mutlu/rahat (sigma hafifçe düşer)
-        # val_cam = 1.0 → çok gergin/sinirli (sigma hafifçe yükselir)
+        # Effet caméra : moyenne pondérée (symétrique, pas de coefficient agressif).
+        # val_cam = 0.0 → très heureux / détendu (σ baisse légèrement).
+        # val_cam = 1.0 → très tendu / nerveux (σ monte légèrement).
         final_stress = base_stress
 
         if use_camera:
             val_cam = 1.0 - state.valence
             final_stress = base_stress * (1 - w_cam) + val_cam * w_cam
 
-            # ─── Boredom / sub-stimulation (Russell faible-arousal) ───
-            # Kamera 5+ saniyedir nötr ifadesizlik tespit ettiyse, σ'yı
-            # düşürerek DDA'nın zorluğu artırmasını tetikle. Csíkszentmihályi
-            # flow theory: sub-stimulation = sıkılma = stres kadar zararlı.
-            # 0.25 düşüş = bir bant (örn. "neutre" → "faible") atlatır,
-            # Q-learner prior'ları "intensifier" tarafına yönlenir.
+            # ─── Ennui / sous-stimulation (Russell faible-arousal) ───
+            # Si la caméra détecte une inexpressivité prolongée (≥ 10 s avec
+            # le seuil v2), on diminue σ pour pousser le DDA à intensifier.
+            # Flow theory de Csíkszentmihályi : la sous-stimulation est aussi
+            # délétère que le sur-stress. Push réduit de 0.25 → 0.10 :
+            # l'itération 1 sur-pushait σ vers le bas et le DDA intensifiait
+            # à tort un joueur qui ressentait déjà du stress (TLX = hard).
             if getattr(state, "is_bored", False):
-                final_stress = max(0.0, final_stress - 0.25)
+                final_stress = max(0.0, final_stress - 0.10)
 
         return min(1.0, max(0.0, final_stress))
 

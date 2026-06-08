@@ -54,13 +54,18 @@ class WebEmotionState:
     # Diagnostic : on imprime les premières N frames pour vérifier la qualité
     _diag_frames_left: int = field(default=30, repr=False)
 
-    # ─── Boredom detection (Russell Circumplex : faible arousal) ───
-    # Si l'expressivité faciale (arousal) reste sous le seuil pendant N frames
-    # consécutives, on signale un état d'ennui — la zone "sous-stimulation"
-    # qui doit pousser le DDA à intensifier, pas à maintenir.
-    _consecutive_neutral: int = field(default=0, repr=False)
-    _BOREDOM_AROUSAL_THRESHOLD: float = 0.05
-    _BOREDOM_FRAMES_NEEDED: int = 5  # 5 frames @ 1 Hz ~= 5 s de "dead face"
+    # ─── Détection d'ennui (Russell Circumplex : faible arousal) ───
+    # Rolling-window arousal moyenne sur N frames. Si la moyenne tombe sous le
+    # seuil, l'utilisateur a une "dead face" prolongée. Plus tolérant aux
+    # micro-mouvements (clignements, regard, respiration) qu'un compteur
+    # consécutif strict — ces micro-pics gardaient le compteur à zéro même
+    # quand le joueur était objectivement immobile.
+    _arousal_history: list = field(default_factory=list, repr=False)
+    _AROUSAL_WINDOW: int = 10       # 10 frames @ 1 Hz ≈ 10 s rolling — plus tolérant au bruit
+    # Seuil plus strict : itération 1 (0.15) sur-détectait l'ennui (39 % des
+    # fenêtres) alors que le joueur déclarait du stress (TLX). 0.08 ne se
+    # déclenche que pour une vraie inexpressivité prolongée.
+    _BOREDOM_AROUSAL_MEAN: float = 0.08
     _is_bored: bool = field(default=False, repr=False)
 
     def update(self, raw_valence: float, face_detected: bool,
@@ -87,23 +92,22 @@ class WebEmotionState:
             self.face_detected = True
             self.last_update = time.time()
 
-            # ─── Boredom counter (Russell Circumplex faible-arousal) ───
-            # arousal = max blendshape activity (gulumseme, sok, kas catma…)
-            # Sustained dead face = boredom. Tetiklenirse get_dynamic_sigma
-            # final_stress'i azaltir → sigma duser → DDA intensifier secer.
-            if arousal < self._BOREDOM_AROUSAL_THRESHOLD:
-                self._consecutive_neutral += 1
-            else:
-                self._consecutive_neutral = 0
+            # ─── Ennui : moyenne d'arousal sur fenêtre glissante ───
+            self._arousal_history.append(arousal)
+            if len(self._arousal_history) > self._AROUSAL_WINDOW:
+                self._arousal_history.pop(0)
             was_bored = self._is_bored
-            self._is_bored = self._consecutive_neutral >= self._BOREDOM_FRAMES_NEEDED
+            if len(self._arousal_history) >= self._AROUSAL_WINDOW:
+                mean_arousal = sum(self._arousal_history) / len(self._arousal_history)
+                self._is_bored = mean_arousal < self._BOREDOM_AROUSAL_MEAN
             if self._is_bored and not was_bored:
                 print(
-                    f"[WebEmotion] Boredom detected — "
-                    f"{self._consecutive_neutral} frames nötr, sigma push -0.25"
+                    f"[WebEmotion] Boredom detected — rolling arousal "
+                    f"{sum(self._arousal_history)/len(self._arousal_history):.3f}"
+                    f" < {self._BOREDOM_AROUSAL_MEAN}, sigma push -0.10"
                 )
             elif not self._is_bored and was_bored:
-                print("[WebEmotion] Boredom released — yüz tekrar aktif")
+                print("[WebEmotion] Boredom released — visage à nouveau actif")
 
             # Phase 1 : remplir la baseline
             if len(self._baseline_samples) < self._BASELINE_COUNT:
@@ -173,7 +177,7 @@ class WebEmotionState:
             return self.valence
 
     def get_is_bored(self) -> bool:
-        """True si yüz son N saniyedir ifadesiz (gamer face / sub-stimulation)."""
+        """True si le visage est resté inexpressif pendant N secondes (gamer face / sous-stimulation)."""
         with self._lock:
             if time.time() - self.last_update > 10.0:
                 return False
@@ -299,14 +303,15 @@ def _extract_blendshapes(blendshape_list) -> dict:
 
 
 def _valence_arousal_from_blendshapes(bs: dict) -> tuple[float, float]:
-    """Calculer (valence, arousal) FPS-spesifik blendshape kompozitlerinden.
+    """Calculer (valence, arousal) à partir des composites blendshapes spécifiques au FPS.
 
-    Valence (0=stres, 1=pozitif) : kullanıcı testlerinde FPS bağlamında
-    `browDown` "konsantrasyon"u stres olarak yanlış okuyordu — kaldırıldı.
-    Yerine `jawOpen` (şok ağız açma) ve `eyeWide` (alert/ürkme) eklendi.
+    Valence (0=stress, 1=positif) : dans nos tests utilisateurs en contexte FPS,
+    `browDown` interprétait à tort la « concentration » comme du stress — retiré.
+    Remplacé par `jawOpen` (mâchoire qui tombe sous le choc) et `eyeWide`
+    (alerte / surprise).
 
-    Arousal (0=ifadesiz, 1=çok aktif) : herhangi bir FACS unit'inin maksimum
-    aktivasyonu. Düşük değer = "gamer face" / sıkılma sinyali.
+    Arousal (0=inexpressif, 1=très actif) : activation maximale d'une unité FACS
+    quelconque. Valeur faible = "gamer face" / signal d'ennui.
     """
     smile        = 0.5 * (bs["mouthSmileLeft"]  + bs["mouthSmileRight"])
     frown        = 0.5 * (bs["mouthFrownLeft"]  + bs["mouthFrownRight"])
@@ -315,26 +320,28 @@ def _valence_arousal_from_blendshapes(bs: dict) -> tuple[float, float]:
     eye_wide     = 0.5 * (bs["eyeWideLeft"]     + bs["eyeWideRight"])
     brow_inner_up = bs["browInnerUp"]
 
-    # Valence : pozitif - negatif sentiment
+    # Valence : sentiment positif − négatif.
+    # Poids négatifs adoucis : en gameplay FPS, les micro-activations de jaw /
+    # eye-wide (parole, balayage de l'écran) produisaient un « faux stress ».
+    # Seules les réactions marquées doivent peser — coefficients divisés par deux.
     raw = (
         0.5
-        + 0.40 * smile
-        - 0.30 * jaw_open
-        - 0.25 * eye_wide
+        + 0.45 * smile
+        - 0.20 * jaw_open
+        - 0.15 * eye_wide
         - 0.20 * frown
-        - 0.15 * mouth_press
         - 0.10 * brow_inner_up
     )
     valence = float(max(0.0, min(1.0, raw)))
 
-    # Arousal : herhangi bir ifade aktif mi? (boredom detection için)
+    # Arousal : une expression quelconque est-elle active ? (pour la détection d'ennui)
     arousal = float(max(smile, frown, jaw_open, eye_wide, mouth_press, brow_inner_up))
 
     return valence, arousal
 
 
 def _is_blink_frame(bs: dict, threshold: float = 0.6) -> bool:
-    """Her iki göz de kapalıysa frame'i atla — analiz gürültüsü olur."""
+    """Ignorer la frame si les deux yeux sont fermés — bruit d'analyse, baseline contaminée."""
     return bs["eyeBlinkLeft"] > threshold and bs["eyeBlinkRight"] > threshold
 
 
@@ -375,7 +382,7 @@ def feed_frame(jpeg_bytes: bytes, session_id: int) -> None:
 
         bs = _extract_blendshapes(result.face_blendshapes[0])
 
-        # Göz kırpma frame'ini at — analiz gürültüsü olur, baseline'ı bozar.
+        # Frame de clignement ignorée — bruit d'analyse, contaminerait la baseline.
         if _is_blink_frame(bs):
             return
 
