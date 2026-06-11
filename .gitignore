@@ -80,3 +80,7 @@ root@/
 Unity/Assets/StreamingAssets/DDA_Model/
 backup_ssh.txt
 *.db
+# Donnees de session (empreintes faciales derivees) - NE PAS versionner
+DDA_Model/data/*.db
+DDA_Model/data/*.db.*
+*.jsonl
