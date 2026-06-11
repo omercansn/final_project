@@ -60,12 +60,12 @@ def load_transitions(path: Path) -> list[dict]:
                 continue
             obj = json.loads(line)
 
-            # Skip inference-mode QL records (reward not computed)
+            # Ignorer les enregistrements QL en mode inférence (récompense non calculée)
             if obj.get("source") == "ql_tabular" and obj.get("reward") is None:
                 skipped += 1
                 continue
 
-            # Skip the specific wrong behavior we fixed
+            # Ignorer le comportement erroné spécifique que nous avons corrigé
             stress = obj.get("stress", obj.get("sigma", None))
             if (
                 obj.get("source") == "ql_tabular"
@@ -95,25 +95,26 @@ def load_transitions(path: Path) -> list[dict]:
 
 
 def correct_action(sigma: float) -> int:
-    """Compute the CORRECT action based on sigma (what SHOULD have happened).
+    """Calculer l'action CORRECTE à partir de sigma (ce qui AURAIT dû se produire).
 
-    Using what the old system actually did is unreliable — it may have logged
-    wrong decisions (e.g. 'maintenir' while stress was low). Instead, derive
-    the ideal teacher action directly from the stress score so the model
-    learns the right policy, not the recorded mistakes.
+    S'appuyer sur ce que l'ancien système a réellement fait n'est pas fiable —
+    il a pu journaliser des décisions erronées (p. ex. « maintenir » alors que
+    le stress était faible). On dérive donc l'action idéale (enseignant)
+    directement du score de stress, afin que le modèle apprenne la bonne
+    politique et non les erreurs enregistrées.
 
     Args:
-        sigma: Computed stress score for this window.
+        sigma : Score de stress calculé pour cette fenêtre.
 
     Returns:
-        Ideal action index [0, 2].
+        Indice de l'action idéale [0, 2].
     """
     if sigma < 0.35:
-        return 2   # Intensify — player is under-stimulated
+        return 2   # Intensifier — joueur sous-stimulé
     elif sigma > 0.65:
-        return 0   # Alleviate — player is over-stressed
+        return 0   # Alléger — joueur sur-stressé
     else:
-        return 1   # Maintain — player is in the flow zone
+        return 1   # Maintenir — joueur dans la zone de flow
 
 
 def train(
@@ -191,9 +192,9 @@ def train(
             if agent._prev_state_idx is not None:
                 agent.update(reward, curr_state)
 
-            # Use the CORRECT action based on sigma, not what the old system did.
-            # Early episodes follow the ideal policy closely; later episodes let
-            # the agent explore around it as epsilon decays.
+            # Utiliser l'action CORRECTE dérivée de sigma, pas celle de l'ancien système.
+            # Les premiers épisodes suivent de près la politique idéale ; les suivants
+            # laissent l'agent explorer autour à mesure que epsilon décroît.
             ideal_action = correct_action(sigma)
             if np.random.random() < 0.7 * (1 - progress):
                 action = ideal_action

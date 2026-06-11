@@ -41,6 +41,8 @@ public class NasaTlxPanel : MonoBehaviour
                    AnchorLow = "tlx.anchor.no",          AnchorMid = "tlx.anchor.partial",       AnchorHigh = "tlx.anchor.yes" },
         new Item { Key = "music_effect",           LabelKey = "tlx.music_effect",
                    AnchorLow = "tlx.anchor.low",         AnchorMid = "tlx.anchor.medium",        AnchorHigh = "tlx.anchor.high" },
+        new Item { Key = "best_mode",              LabelKey = "tlx.best_mode",
+                   AnchorLow = "tlx.anchor.mode.camera", AnchorMid = "tlx.anchor.mode.behaviour", AnchorHigh = "tlx.anchor.mode.combined" },
     };
 
     // 1 = Faible, 2 = Moyen, 3 = Élevé. Par défaut : 2 (Moyen).

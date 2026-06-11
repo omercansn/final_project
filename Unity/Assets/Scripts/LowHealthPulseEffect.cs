@@ -10,7 +10,7 @@ using UnityEngine.UI;
 ///   • PV &gt; 25         → invisible.
 ///   • PV ≤ 25          → l'écran clignote en rouge.
 ///   • Plus la santé baisse, plus le rouge est saturé et plus le pouls est rapide.
-///   • L'opacité pulse entre 0 et 0.4 (saydamlık %40).
+///   • L'opacité pulse entre 0 et 0.4 (opacité %40).
 ///
 /// Conçu comme un overlay plein-écran indépendant du DamageVignetteEffect
 /// (qui ne flashe que ponctuellement à chaque hit). Ce composant se gère
@@ -25,7 +25,7 @@ public class LowHealthPulseEffect : MonoBehaviour
 
     // ─── Paramètres ───
     private const float CriticalHealth = 25f;     // Seuil sous lequel le pouls démarre
-    private const float MaxAlpha       = 0.40f;   // Opacité au pic du pouls (saydamlık %40)
+    private const float MaxAlpha       = 0.40f;   // Opacité au pic du pouls (opacité %40)
     // Cadence type « battement de cœur » : 0,55 Hz à PV = 25 (pouls lent, calme)
     // → 1,2 Hz à PV = 0 (rapide mais pas saccadé). Évite l'effet stroboscope
     // qu'on avait avec 2.6 Hz.

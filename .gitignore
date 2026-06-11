@@ -79,3 +79,4 @@ root@/
 # committed: it duplicates DDA_Model/ and leaks server source into clients.
 Unity/Assets/StreamingAssets/DDA_Model/
 backup_ssh.txt
+*.db

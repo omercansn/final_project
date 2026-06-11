@@ -63,9 +63,9 @@ class RuleFuzzyController:
             Paramètres de difficulté mis à jour et écrêtés.
         """
         # --- Garde : fenêtre fantôme (mort du joueur) ---
-        # 2. Ölüm Override Mantığı:
-        # Eğer oyuncu öldüyse survival_time < 4.5 demektir.
-        # Bu durumda stresi otomatik 1.0 çıkartıp, zorluğun anında düşmesini tetikliyoruz.
+        # 2. Logique de surcharge « mort » :
+        # Si le joueur est mort, cela signifie survival_time < 4.5.
+        # Dans ce cas, on force le stress à 1.0 pour déclencher une baisse immédiate de la difficulté.
         if state.survival_time < 4.5:
             stress = 1.0
         else:

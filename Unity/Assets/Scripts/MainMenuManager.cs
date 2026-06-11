@@ -306,7 +306,7 @@ public class MainMenuManager : MonoBehaviour
         _inputNickname.characterLimit = MaxNicknameLength;
         _inputNickname.onValueChanged.AddListener(OnNicknameChanged);
 
-        // Uyarı metni — karakter sınırına yaklaşılınca gösterilir
+        // Texte d'avertissement — affiché à l'approche de la limite de caractères
         _nickWarningText = CreateText(
             _buttonContainer.transform,
             "NickWarning",

@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 /// Utilise le New Input System pour le déplacement (WASD), le saut (Espace)
 /// et applique la gravité via le CharacterController intégré.
 ///
-/// La touche V bascule entre le mode FPS et le mode kuş bakışı (top-down).
+/// La touche V bascule entre le mode FPS et le mode vue de dessus (top-down).
 /// En mode top-down, le déplacement est relatif aux axes du monde (non à la
 /// caméra) car la caméra pointe verticalement vers le bas — la projection de
 /// son forward sur le plan horizontal serait nulle.
@@ -95,10 +95,10 @@ public class PlayerController : MonoBehaviour
 
         if (isTopDown)
         {
-            // Sadece W aktif: x (A/S/D) sıfırlanır, sadece ileri hareket.
-            // HandleTopDownAim() oyuncuyu mouse'a döndürdüğü için
-            // W her zaman mouse yönüne doğru gider.
-            float forwardOnly = Mathf.Max(0f, z); // W=+1, S devre dışı
+            // Seul W actif : x (A/S/D) remis à zéro, déplacement avant uniquement.
+            // Comme HandleTopDownAim() oriente le joueur vers la souris,
+            // W va toujours dans la direction de la souris.
+            float forwardOnly = Mathf.Max(0f, z); // W=+1, S désactivé
             Vector3 fwd = transform.forward;
             fwd.y = 0f;
             fwd.Normalize();

@@ -84,9 +84,9 @@ class SessionDB:
                 FOREIGN KEY(player_id) REFERENCES players(id)
             )
         """)
-        # Per-decision granular log: one row every 5 seconds during gameplay.
-        # Required to reproduce the flow-zone / action-distribution charts
-        # presented in the third intermediate report.
+        # Journal granulaire par décision : une ligne toutes les 5 secondes en jeu.
+        # Nécessaire pour reproduire les graphiques de zone de flow /
+        # distribution des actions présentés dans le troisième rapport intermédiaire.
         self.conn.execute("""
             CREATE TABLE IF NOT EXISTS decision_windows (
                 id                   INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -112,8 +112,8 @@ class SessionDB:
                 FOREIGN KEY(session_id) REFERENCES sessions(id)
             )
         """)
-        # NASA-TLX subjective stress questionnaire (filled in after death).
-        # Each session can have at most one TLX response.
+        # Questionnaire de stress subjectif NASA-TLX (rempli après la mort).
+        # Chaque session ne peut avoir qu'une seule réponse TLX.
         self.conn.execute("""
             CREATE TABLE IF NOT EXISTS nasa_tlx (
                 id                      INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -125,6 +125,7 @@ class SessionDB:
                 emotion_accuracy        INTEGER,
                 behavior_accuracy       INTEGER,
                 music_effect            INTEGER,
+                best_mode               INTEGER,
                 FOREIGN KEY(session_id) REFERENCES sessions(id)
             )
         """)
@@ -134,7 +135,8 @@ class SessionDB:
                     "adaptation_awareness    INTEGER",
                     "emotion_accuracy        INTEGER",
                     "behavior_accuracy       INTEGER",
-                    "music_effect            INTEGER"):
+                    "music_effect            INTEGER",
+                    "best_mode               INTEGER"):
             try:
                 self.conn.execute(f"ALTER TABLE nasa_tlx ADD COLUMN {col}")
             except Exception:
@@ -240,7 +242,7 @@ class SessionDB:
         before: dict,
         after: dict,
     ) -> None:
-        """Persist one decision window for offline analysis (flow-zone, action mix, etc.)."""
+        """Persiste une fenêtre de décision pour l'analyse hors-ligne (zone de flow, mix d'actions, etc.)."""
         utc3 = timezone(timedelta(hours=3))
         ts = datetime.now(utc3).strftime("%Y-%m-%d %H:%M:%S")
         self.conn.execute(
@@ -281,7 +283,10 @@ class SessionDB:
             session_id: Identifiant de la session concernée.
             scores: dict avec les clés difficulty_calibration, stress_reflection,
                     adaptation_awareness, emotion_accuracy, behavior_accuracy,
-                    music_effect. Valeurs de 1 à 3 (1=Non/Facile, 2=Partiel/Idéal, 3=Oui/Difficile).
+                    music_effect, best_mode. Les six premières prennent des valeurs
+                    de 1 à 3 (1=Non/Facile, 2=Partiel/Idéal, 3=Oui/Difficile) ;
+                    best_mode indique le mode σ préféré
+                    (1=caméra seule, 2=comportement seul, 3=combiné).
         """
         utc3 = timezone(timedelta(hours=3))
         ts = datetime.now(utc3).strftime("%Y-%m-%d %H:%M:%S")
@@ -289,8 +294,8 @@ class SessionDB:
             """INSERT OR REPLACE INTO nasa_tlx
                (session_id, ts,
                 difficulty_calibration, stress_reflection, adaptation_awareness,
-                emotion_accuracy, behavior_accuracy, music_effect)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                emotion_accuracy, behavior_accuracy, music_effect, best_mode)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 session_id, ts,
                 int(scores.get("difficulty_calibration", 2)),
@@ -299,6 +304,7 @@ class SessionDB:
                 int(scores.get("emotion_accuracy", 2)),
                 int(scores.get("behavior_accuracy", 2)),
                 int(scores.get("music_effect", 2)),
+                int(scores.get("best_mode", 3)),
             ),
         )
         self.conn.commit()
@@ -396,11 +402,12 @@ class SessionDB:
         return cursor.lastrowid
 
     def update_player_embedding(self, player_id: int, embedding: list[float]) -> None:
-        """Replace a player's stored embedding with a blended/refined version.
+        """Remplace l'empreinte stockée d'un joueur par une version fusionnée/affinée.
 
-        Used by the running-average update in identify_player_blocking so the
-        stored signature slowly drifts toward the player's current appearance,
-        making recognition more robust to lighting or camera-angle changes.
+        Utilisée par la mise à jour en moyenne glissante de
+        identify_player_blocking : la signature stockée dérive lentement vers
+        l'apparence courante du joueur, rendant la reconnaissance plus robuste
+        aux changements d'éclairage ou d'angle de caméra.
         """
         emb_str = json.dumps(embedding)
         self.conn.execute(
@@ -410,7 +417,7 @@ class SessionDB:
         self.conn.commit()
 
     def find_player_by_device_id(self, device_id: str) -> dict | None:
-        """Look up an existing player by their browser/device UUID."""
+        """Rechercher un joueur existant par son UUID navigateur/appareil."""
         if not device_id:
             return None
         cursor = self.conn.execute(
@@ -421,7 +428,7 @@ class SessionDB:
         return dict(row) if row else None
 
     def save_player_with_device(self, name: str, device_id: str) -> int:
-        """Register a new device-bound player (no facial embedding yet)."""
+        """Enregistrer un nouveau joueur lié à un appareil (sans empreinte faciale)."""
         utc3 = timezone(timedelta(hours=3))
         ts = datetime.now(utc3).strftime("%Y-%m-%d %H:%M:%S")
         cursor = self.conn.execute(
@@ -449,7 +456,7 @@ class SessionDB:
         self.conn.commit()
 
     def update_player_nickname(self, player_id: int, name: str) -> None:
-        """Rename an existing player while preserving their identity."""
+        """Renommer un joueur existant en préservant son identité."""
         if not name:
             return
         self.conn.execute(
@@ -459,7 +466,7 @@ class SessionDB:
         self.conn.commit()
 
     def find_player_by_name(self, name: str) -> dict | None:
-        """Look up an existing player by their nickname (case-insensitive)."""
+        """Rechercher un joueur existant par son pseudonyme (insensible à la casse)."""
         if not name:
             return None
         cursor = self.conn.execute(

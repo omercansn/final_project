@@ -1,6 +1,6 @@
 """
-PDDA Veri Analizi
-Mevcut SQLite verisinden temel bulgular çıkarır.
+PDDA Analyse de Données
+Extrait les résultats de base à partir des données SQLite existantes.
 Çalıştır: python3 analyze_data.py
 """
 
@@ -20,7 +20,7 @@ def section(title):
     print(SEP)
 
 
-# ── 1. Genel Özet ─────────────────────────────────────────────
+# ── 1. Résumé Général ─────────────────────────────────────────────
 section("1. GENEL ÖZET")
 
 total_sessions = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
@@ -36,7 +36,7 @@ print(f"Toplam decision win. : {total_windows}")
 print(f"Toplam oyuncu        : {total_players}")
 
 
-# ── 2. Oyuncu Bazlı Özet ──────────────────────────────────────
+# ── 2. Résumé par Joueur ──────────────────────────────────────
 section("2. OYUNCU BAZLI ÖZET")
 
 rows = conn.execute("""
@@ -58,7 +58,7 @@ for r in rows:
     print(f"{r['name']:<25} {r['sess_count']:>6} {r['avg_surv']:>9.1f}s {r['avg_acc']:>8.3f} {r['avg_stress']:>11.3f} {r['total_kills']:>6}")
 
 
-# ── 3. Stres Dağılımı ─────────────────────────────────────────
+# ── 3. Distribution du Stress ─────────────────────────────────────────
 section("3. STRES DAĞILIMI (anlamlı oturumlar)")
 
 rows = conn.execute("""
@@ -86,7 +86,7 @@ if stresses:
     print(f"Yüksek (>0.65)  : {high:>3} oturum  ({100*high/n:.0f}%)")
 
 
-# ── 4. DDA Etkinliği: Sigma Zaman İçinde ──────────────────────
+# ── 4. Efficacité du DDA : Sigma au Fil du Temps ──────────────────────
 section("4. DDA ETKİNLİĞİ — SIGMA ZAMAN İÇİNDE")
 print("(Sadece Player_1 ve omercansn — birden fazla oturumu olanlar)\n")
 
@@ -114,7 +114,7 @@ for player_name in ["Player_1", "omercansn"]:
         print(f"  {i:<4} {s['started_at'][:19]:<20} {s['avg_stress']:>6.3f} "
               f"{s['survival_s']:>7.1f}s {s['accuracy']:>6.3f} {s['kills']:>6}")
 
-    # Trend: ilk yarı vs ikinci yarı
+    # Tendance : première moitié vs seconde moitié
     if len(sessions) >= 4:
         half = len(sessions) // 2
         first_half_stress = sum(s["avg_stress"] for s in sessions[:half]) / half
@@ -128,7 +128,7 @@ for player_name in ["Player_1", "omercansn"]:
     print()
 
 
-# ── 5. DDA Aksiyonları ────────────────────────────────────────
+# ── 5. Actions DDA ────────────────────────────────────────
 section("5. DDA AKSİYON DAĞILIMI (decision_windows)")
 
 rows = conn.execute("""
@@ -146,7 +146,7 @@ for r in rows:
     print(f"{r['action']:<30} {r['cnt']:>6} {100*r['cnt']/total_w:>6.1f}%")
 
 
-# ── 6. Sigma → Aksiyon Korelasyonu ────────────────────────────
+# ── 6. Corrélation Sigma → Action ────────────────────────────
 section("6. SİGMA → AKSİYON KORELASYONu")
 
 rows = conn.execute("""
@@ -167,7 +167,7 @@ for r in rows:
     print(f"{r['action']:<30} {r['avg_sigma']:>10.3f} {r['min_sigma']:>6.3f} {r['max_sigma']:>6.3f} {r['cnt']:>5}")
 
 
-# ── 7. Zorluk Parametreleri Dağılımı ──────────────────────────
+# ── 7. Distribution des Paramètres de Difficulté ──────────────────────────
 section("7. ZORLUK PARAMETRELERİ — BEFORE vs AFTER")
 
 rows = conn.execute("""
@@ -193,7 +193,7 @@ if rows["avg_spawn_b"]:
     print(f"{'Active fronts':<20} {rows['avg_front_b']:>8.2f} {rows['avg_front_a']:>8.2f} {front_d:>+8.2f}")
 
 
-# ── 8. Oturum Süresi Dağılımı ─────────────────────────────────
+# ── 8. Distribution de la Durée de Session ─────────────────────────────────
 section("8. OTURUM SÜRESİ DAĞILIMI")
 
 buckets = [
@@ -215,7 +215,7 @@ for label, lo, hi in buckets:
     print(f"{label:<25} {cnt:>6} {pct:>6.0f}%")
 
 
-# ── 9. Q-Learning: Reward Trendi ──────────────────────────────
+# ── 9. Q-Learning : Tendance de la Récompense ──────────────────────────────
 section("9. Q-LEARNING REWARD TRENDİ")
 
 rows = conn.execute("""

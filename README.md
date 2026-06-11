@@ -21,8 +21,7 @@ Ce depot contient le projet de fin d'etudes. La partie Unity gere l'interface jo
 ## Documents
 - Demarrage backend et resume du modele : [DDA_Model/README.md](DDA_Model/README.md)
 - Contrat des endpoints HTTP : [DDA_Model/API.md](DDA_Model/API.md)
-- Reference des standards de code : [Documentation_FinalProject/Bitirme-Projesi-Kod-Standartlari.extracted.txt](Documentation_FinalProject/Bitirme-Projesi-Kod-Standartlari.extracted.txt)
-- Guide du contenu des rapports : [Documentation_FinalProject/0-Bitirme-Projesi-Ara-Rapor-Icerikleri.extracted.txt](Documentation_FinalProject/0-Bitirme-Projesi-Ara-Rapor-Icerikleri.extracted.txt)
+
 
 ## Note
 Ce depot est volontairement modulaire. La documentation backend, le client Unity et les rapports academiques sont separes de facon a se referencer mutuellement.

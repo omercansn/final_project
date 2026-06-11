@@ -303,9 +303,9 @@ class QLearningController:
         # faible (1): intensifier dans tous les cas
         self.q_table[state_index(1, 0), 2] += 1.5
         self.q_table[state_index(1, 1), 2] += 1.0  # était 0.5 → renforcé
-        self.q_table[state_index(1, 2), 2] += 0.8  # FIXE: était MAINTAIN → now intensify
+        self.q_table[state_index(1, 2), 2] += 0.8  # CORRECTIF : était MAINTENIR → désormais intensifier
 
-        # neutre (2): flow zone — adapter selon la difficulté courante
+        # neutre (2): zone de flow — adapter selon la difficulté courante
         self.q_table[state_index(2, 0), 2] += 0.5  # facile → pousser un peu
         self.q_table[state_index(2, 1), 1] += 1.0  # moyen  → maintenir (optimal)
         self.q_table[state_index(2, 2), 0] += 0.5  # difficile → alléger légèrement

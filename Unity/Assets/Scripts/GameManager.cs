@@ -48,7 +48,7 @@ public class GameManager : MonoBehaviour
 
     private void Start()
     {
-        // Kalibrasyon sahnesine özel görsel aydınlatma
+        // Éclairage visuel spécifique à la scène de calibration
         if (SceneManager.GetActiveScene().name == "CalibrationScene")
         {
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
@@ -57,7 +57,7 @@ public class GameManager : MonoBehaviour
                 0.8f,
                 0.8f,
                 1f
-            ); // Parlak beyaz/gri aydınlatma
+            ); // Éclairage blanc/gris vif
             Debug.Log("Kalibrasyon sahnesi: Çevre aydınlatması parlak yapıldı.");
         }
         // Initialiser le chronomètre de survie

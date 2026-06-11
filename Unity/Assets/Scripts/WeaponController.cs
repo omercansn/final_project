@@ -62,7 +62,7 @@ public class WeaponController : MonoBehaviour
         if (muzzleFlash != null)
             muzzleFlash.Play();
 
-        // En mode kuş bakışı : rayon depuis la position du curseur souris
+        // En mode vue de dessus : rayon depuis la position du curseur souris
         // En mode FPS       : rayon depuis le centre de l'écran
         bool isTopDown = GameManager.Instance != null
             && GameManager.Instance.cameraState != null

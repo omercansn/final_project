@@ -176,7 +176,7 @@ class EmotionState:
 # Instance globale partagée avec le serveur API
 emotion_state = EmotionState()
 
-# Latest JPEG frame exposed to the /webcam_frame API endpoint
+# Dernière frame JPEG exposée à l'endpoint API /webcam_frame
 _latest_frame_jpeg: bytes | None = None
 _frame_lock = __import__("threading").Lock()
 
@@ -462,14 +462,14 @@ def identify_player_blocking(
     
     print("[EmotionAnalyzer] Recherche d'un visage pour identification (via MediaPipe)...")
 
-    # Collect multiple signature samples and median-aggregate them for stability.
-    # A single frame is too sensitive to head angle and lighting changes; the
-    # median is more robust than the mean against the 1-2 frames where MediaPipe
-    # momentarily mislocates a landmark during head rotation.
+    # Collecte plusieurs échantillons de signature et les agrège par médiane pour la stabilité.
+    # Une seule frame est trop sensible à l'angle de la tête et à l'éclairage ; la
+    # médiane est plus robuste que la moyenne face aux 1-2 frames où MediaPipe
+    # localise mal un repère lors d'une rotation de la tête.
     SAMPLES_NEEDED = 5
-    SAMPLE_INTERVAL = 0.3   # seconds between samples
-    BASE_THRESHOLD = 0.09   # absolute distance ceiling (relaxed from 0.05)
-    MIN_GAP_RATIO = 1.35    # best match must be 35% closer than 2nd-best (ambiguity guard)
+    SAMPLE_INTERVAL = 0.3   # secondes entre échantillons
+    BASE_THRESHOLD = 0.09   # plafond de distance absolue (assoupli depuis 0.05)
+    MIN_GAP_RATIO = 1.35    # le meilleur match doit être 35% plus proche que le 2e (garde anti-ambiguïté)
 
     try:
         samples = []
@@ -492,7 +492,7 @@ def identify_player_blocking(
             if len(samples) < SAMPLES_NEEDED:
                 continue
 
-            # Median across collected samples - robust to outlier frames
+            # Médiane sur les échantillons collectés - robuste aux frames aberrantes
             n_dim = len(samples[0])
             avg_signature = []
             for i in range(n_dim):
@@ -503,7 +503,7 @@ def identify_player_blocking(
                 "mediane)."
             )
 
-            # 1. Compute distances to every known player, sorted ascending
+            # 1. Calculer les distances à chaque joueur connu, triées croissantes
             players = session_db.get_all_players()
             distances: list[tuple[float, int, str]] = []
             for p in players:
@@ -514,11 +514,11 @@ def identify_player_blocking(
                 distances.append((d, p["id"], p["name"]))
             distances.sort(key=lambda x: x[0])
 
-            # 2. Adaptive accept rule:
-            #    - 1 known player  -> accept if distance < BASE_THRESHOLD.
-            #    - >1 known players -> accept only if best < BASE_THRESHOLD AND
-            #      best is meaningfully closer than runner-up (gap test).
-            #      Prevents ambiguous matches between similar profiles.
+            # 2. Règle d'acceptation adaptative :
+            #    - 1 joueur connu    -> accepter si distance < BASE_THRESHOLD.
+            #    - >1 joueurs connus -> accepter seulement si le meilleur < BASE_THRESHOLD ET
+            #      nettement plus proche que le second (test d'écart).
+            #      Évite les correspondances ambiguës entre profils similaires.
             best_match_id = None
             best_match_name = None
             min_dist = float("inf")
@@ -543,9 +543,10 @@ def identify_player_blocking(
                     f"[EmotionAnalyzer] Correspondance trouvee : {best_match_name} "
                     f"(dist={min_dist:.4f})"
                 )
-                # Running-average update: blend new signature into stored embedding
-                # (90% old, 10% new). Slow drift handles lighting / camera-angle
-                # changes between sessions without overfitting to one bad frame.
+                # Mise à jour en moyenne glissante : fusionne la nouvelle signature
+                # dans l'empreinte stockée (90% ancien, 10% nouveau). La dérive lente
+                # absorbe les changements d'éclairage / angle de caméra entre sessions
+                # sans surajuster à une seule mauvaise frame.
                 try:
                     old = next(p["embedding"] for p in players if p["id"] == best_match_id)
                     blended = [0.9 * a + 0.1 * b for a, b in zip(old, avg_signature)]
@@ -554,7 +555,7 @@ def identify_player_blocking(
                     print(f"[EmotionAnalyzer] update_player_embedding skip: {upd_err}")
                 return best_match_id, best_match_name, False
             else:
-                # 3. Register a new player with the median-stabilised signature
+                # 3. Enregistrer un nouveau joueur avec la signature stabilisée par médiane
                 new_name = nickname if nickname else f"Player_{len(players) + 1}"
                 new_id = session_db.save_player(new_name, avg_signature)
                 print(

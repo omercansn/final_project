@@ -243,7 +243,7 @@ public class AudioManager : MonoBehaviour
         var meta = PddaApiClient.LastMeta;
         if (meta == null) return;
 
-        // Fallback modda sigma yapay olarak 1'e çıkar — calm'da kal.
+        // En mode fallback, sigma est porté artificiellement à 1 — rester en calme.
         if (!string.IsNullOrEmpty(meta.controller) &&
             meta.controller.Contains("fallback"))
         {

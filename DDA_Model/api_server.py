@@ -865,6 +865,10 @@ _TLX_KEYS = (
     "emotion_accuracy",
     "behavior_accuracy",
     "music_effect",
+    # 1 = caméra seule, 2 = comportement seul, 3 = combiné.
+    # Permet de corréler la préférence subjective du joueur avec les sigma
+    # moyens enregistrés par mode dans la session.
+    "best_mode",
 )
 
 

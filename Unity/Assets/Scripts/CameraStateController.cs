@@ -5,9 +5,9 @@ using Unity.Cinemachine.TargetTracking;
 
 /// <summary>
 /// Contrôleur d'état de caméra pour le système Cinemachine.
-/// Gère la transition entre les caméras virtuelles (gameplay FPS, kuş bakışı,
+/// Gère la transition entre les caméras virtuelles (gameplay FPS, vue de dessus,
 /// intro de vague, mort) en activant/désactivant les composants correspondants.
-/// La touche V bascule entre le mode FPS et le mode kuş bakışı (top-down).
+/// La touche V bascule entre le mode FPS et le mode vue de dessus (top-down).
 ///
 /// En mode top-down, CinemachineFollow passe en LockToTargetWithWorldUp avec
 /// un offset (0, 15, -5) : la caméra reste derrière et au-dessus du joueur,
@@ -24,7 +24,7 @@ public class CameraStateController : MonoBehaviour
     [Header("Flux")]
     [SerializeField] private float waveIntroDuration = 0f;
 
-    /// <summary>True si la caméra kuş bakışı (top-down) est actuellement active.</summary>
+    /// <summary>True si la caméra vue de dessus (top-down) est actuellement active.</summary>
     public bool IsTopDownActive { get; private set; } = false;
 
     private Coroutine introRoutine;
@@ -81,13 +81,13 @@ public class CameraStateController : MonoBehaviour
         Cursor.visible = false;
     }
 
-    /// <summary>Activer la caméra kuş bakışı (top-down).</summary>
+    /// <summary>Activer la caméra vue de dessus (top-down).</summary>
     public void SetTopDownCamera()
     {
         IsTopDownActive = true;
         EnableOnly(topDownCamera);
         ApplyTopDownFollow(WorldSpace: true);
-        // Hard Look At devre dışı → kamera rotasyonu sabit düz aşağı
+        // Hard Look At désactivé → rotation caméra fixe droit vers le bas
         if (_topDownHardLookAt != null) _topDownHardLookAt.enabled = false;
         var tdGo = (topDownCamera as Component)?.gameObject;
         if (tdGo != null) tdGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);

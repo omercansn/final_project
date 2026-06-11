@@ -533,6 +533,16 @@ public static class LocalizationManager
             "tlx.adaptation_awareness",
             new Entry("Avez-vous perçu les changements de difficulté ?", "Were you aware of the difficulty changes?", "Zorluk değişimlerinin farkında mıydınız?")
         },
+        {
+            "tlx.best_mode",
+            new Entry(
+                "Quel mode σ a donné la meilleure expérience ?",
+                "Which σ mode gave the best experience?",
+                "Hangi σ modu en iyi deneyimi verdi?")
+        },
+        { "tlx.anchor.mode.camera",    new Entry("Caméra",      "Camera",      "Kamera") },
+        { "tlx.anchor.mode.behaviour", new Entry("Comportement", "Behaviour",  "Davranış") },
+        { "tlx.anchor.mode.combined",  new Entry("Combiné",     "Combined",    "Kombine") },
     };
 
     /// <summary>Format multi-arguments d'une clé localisée (string.Format).</summary>
