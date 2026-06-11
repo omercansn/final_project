@@ -17,6 +17,7 @@ Ce depot contient le projet de fin d'etudes. La partie Unity gere l'interface jo
 - Pour la partie backend, utiliser les fichiers `DDA_Model/README.md` et `DDA_Model/API.md`.
 - Cote Unity, le menu principal, le HUD en jeu et le flux de calibration sont construits par code.
 - Pendant le developpement, le serveur local et le build Unity doivent partager le meme flux de jeton de session.
+- Ouvrir pdda.servequake.com et regarder les instruction "Comment Jouer?".
 
 ## Documents
 - Demarrage backend et resume du modele : [DDA_Model/README.md](DDA_Model/README.md)
