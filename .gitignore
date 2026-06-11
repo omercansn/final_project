@@ -83,4 +83,4 @@ backup_ssh.txt
 # Donnees de session (empreintes faciales derivees) - NE PAS versionner
 DDA_Model/data/*.db
 DDA_Model/data/*.db.*
-*.jsonl
+
