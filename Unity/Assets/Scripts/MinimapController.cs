@@ -22,8 +22,11 @@ public class MinimapController : MonoBehaviour
     private GameObject _root;
     private RectTransform _mapRect;
     private RectTransform _playerIcon;
+    private RectTransform _dirPivot;   // pivot tournant portant la flèche de direction
     private Transform _playerTf;
+    private Transform _cameraTf;
     private readonly List<RectTransform> _enemyPool = new List<RectTransform>();
+    private readonly List<RectTransform> _lifePool = new List<RectTransform>();
 
     // Rectangle XZ que l'arène occupe dans le monde — fixe pendant la session.
     private Vector2 _arenaCenter;
@@ -31,6 +34,7 @@ public class MinimapController : MonoBehaviour
 
     private static Sprite _squareSprite;
     private static Sprite _circleSprite;
+    private static Sprite _arrowSprite;
 
     public void Initialize(Transform canvasParent, Color accent)
     {
@@ -61,8 +65,22 @@ public class MinimapController : MonoBehaviour
         _mapRect.offsetMax = new Vector2(-4, -4);
 
         // Icône du joueur (carré vert) — position calculée à chaque Update.
+        Color playerColor = new Color(0.2f, 0.95f, 0.4f, 1f);
         _playerIcon = CreateMarker(_mapRect, GetSquareSprite(),
-            new Color(0.2f, 0.95f, 0.4f, 1f), new Vector2(11, 11));
+            playerColor, new Vector2(11, 11));
+
+        // Indicateur de direction : un pivot centré sur le carré du joueur, que
+        // l'on fait tourner à chaque Update. La flèche (triangle) en est l'enfant,
+        // décalée vers le haut pour se placer juste à l'extérieur du carré et
+        // pointer dans la direction du regard de la caméra. Le carré, lui, ne
+        // tourne pas — il reste lisible quel que soit le cap.
+        _dirPivot = new GameObject("DirPivot", typeof(RectTransform)).GetComponent<RectTransform>();
+        _dirPivot.SetParent(_playerIcon, false);
+        _dirPivot.anchorMin = _dirPivot.anchorMax = _dirPivot.pivot = new Vector2(0.5f, 0.5f);
+        _dirPivot.sizeDelta = Vector2.zero;
+        RectTransform arrow = CreateMarker(_dirPivot, GetArrowSprite(),
+            playerColor, new Vector2(9, 9));
+        arrow.anchoredPosition = new Vector2(0f, 15f); // au-dessus du carré, vers l'extérieur
 
         var pc = FindFirstObjectByType<PlayerController>();
         if (pc != null) _playerTf = pc.transform;
@@ -125,6 +143,23 @@ public class MinimapController : MonoBehaviour
         Rect r = _mapRect.rect;
         _playerIcon.anchoredPosition = WorldToMap(_playerTf.position, r);
 
+        // Orienter la flèche selon la direction du regard de la CAMÉRA joueur.
+        // En FPS, le corps du joueur ne tourne pas (seule la caméra Cinemachine
+        // pivote à la souris) — on lit donc le forward de la caméra. En top-down
+        // la caméra regarde droit vers le bas (forward XZ ≈ 0) : on retombe alors
+        // sur le forward du corps, qui s'oriente vers le curseur.
+        // La carte garde le Nord (+Z monde) en haut : map droite = +X, haut = +Z.
+        // La flèche pointe vers le haut au repos, on calcule donc l'angle Z UI.
+        if (_cameraTf == null && Camera.main != null) _cameraTf = Camera.main.transform;
+
+        Vector3 fwd = _cameraTf != null ? _cameraTf.forward : _playerTf.forward;
+        fwd.y = 0f;
+        if (fwd.sqrMagnitude < 0.0004f) // caméra quasi verticale (top-down)
+            fwd = _playerTf.forward;
+        if (fwd.sqrMagnitude > 0.0001f)
+            _dirPivot.localEulerAngles = new Vector3(0f, 0f,
+                Mathf.Atan2(-fwd.x, fwd.z) * Mathf.Rad2Deg);
+
         var enemies = Object.FindObjectsByType<EnemyController>(FindObjectsSortMode.None);
         while (_enemyPool.Count < enemies.Length)
         {
@@ -142,6 +177,26 @@ public class MinimapController : MonoBehaviour
             }
             _enemyPool[i].anchoredPosition = WorldToMap(enemies[i].transform.position, r);
             _enemyPool[i].gameObject.SetActive(true);
+        }
+
+        // Objets de soin (vies) = ronds bleus.
+        var lives = Object.FindObjectsByType<LifePickup>(FindObjectsSortMode.None);
+        while (_lifePool.Count < lives.Length)
+        {
+            RectTransform rt = CreateMarker(_mapRect, GetCircleSprite(),
+                new Color(0.3f, 0.6f, 1f, 0.95f), new Vector2(9, 9));
+            _lifePool.Add(rt);
+        }
+
+        for (int i = 0; i < _lifePool.Count; i++)
+        {
+            if (i >= lives.Length || lives[i] == null)
+            {
+                _lifePool[i].gameObject.SetActive(false);
+                continue;
+            }
+            _lifePool[i].anchoredPosition = WorldToMap(lives[i].transform.position, r);
+            _lifePool[i].gameObject.SetActive(true);
         }
     }
 
@@ -185,6 +240,35 @@ public class MinimapController : MonoBehaviour
         tex.Apply();
         _squareSprite = Sprite.Create(tex, new Rect(0, 0, 8, 8), new Vector2(0.5f, 0.5f));
         return _squareSprite;
+    }
+
+    /// <summary>
+    /// Génère un sprite de flèche (triangle) pointant vers le haut, utilisé
+    /// pour matérialiser la direction du regard du joueur sur la mini-carte.
+    /// </summary>
+    private static Sprite GetArrowSprite()
+    {
+        if (_arrowSprite != null) return _arrowSprite;
+        const int size = 32;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        Color[] pixels = new Color[size * size];
+        Color clear = new Color(1f, 1f, 1f, 0f);
+        for (int y = 0; y < size; y++)
+        {
+            // Largeur du triangle décroissante de la base (y=0) vers la pointe (y=size).
+            float t = (float)y / (size - 1);          // 0 en bas, 1 en haut
+            float halfWidth = (1f - t) * (size * 0.5f);
+            float cx = size * 0.5f;
+            for (int x = 0; x < size; x++)
+            {
+                bool inside = Mathf.Abs((x + 0.5f) - cx) <= halfWidth;
+                pixels[y * size + x] = inside ? Color.white : clear;
+            }
+        }
+        tex.SetPixels(pixels);
+        tex.Apply();
+        _arrowSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        return _arrowSprite;
     }
 
     private static Sprite GetCircleSprite()
